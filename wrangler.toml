@@ -1,7 +1,7 @@
-name = "home-meters"
+name = "verbrauch-expert"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
-# keep variables set in the Cloudflare dashboard (APP_PASSWORD) on every deploy
+# keep variables set in the Cloudflare dashboard (SESSION_SECRET, LEGACY_LOGIN) on every deploy
 keep_vars = true
 
 [assets]
@@ -9,12 +9,26 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/api/*"]
 
-# KV namespace "verbrauch-expert".
+# KV namespace "verbrauch-expert" — legacy only: holds the old single-user state
+# until the one-time migration to D1 copies it into the designated account.
 # binding must stay "STATE": it is the variable name the code uses (env.STATE),
 # not the namespace's name.
 [[kv_namespaces]]
 binding = "STATE"
 id = "09133ec43a6d4c16af62ea865b7292ac"
 
-# APP_PASSWORD: set it in the dashboard (Settings -> Variables and Secrets),
-# as Text or Secret. Do NOT put it in this file: the repo is public on GitHub.
+# D1 database: users, per-user state, daily backups.
+# Apply migrations with:
+#   npx wrangler d1 migrations apply verbrauch-expert --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "home-meters"
+database_id = "49c4eb3e-f0bb-43a3-96a1-083f1d6c5368"
+migrations_dir = "migrations"
+
+# Secrets — set in the dashboard (Settings -> Variables and Secrets) or with
+# `npx wrangler secret put SESSION_SECRET`. Do NOT put them in this file:
+# the repo is public on GitHub.
+#   SESSION_SECRET — random string used to sign session tokens (required).
+#   LEGACY_LOGIN   — the login that should inherit the old single-user data
+#                    during one-time migration (optional).

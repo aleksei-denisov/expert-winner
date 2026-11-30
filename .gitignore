@@ -2,3 +2,14 @@ node_modules/
 .wrangler/
 .dev.vars
 .impeccable/
+
+# Android / Gradle
+mobile/.gradle/
+mobile/build/
+mobile/androidApp/build/
+mobile/shared/build/
+mobile/local.properties
+mobile/.kotlin/
+*.iml
+.idea/
+.DS_Store

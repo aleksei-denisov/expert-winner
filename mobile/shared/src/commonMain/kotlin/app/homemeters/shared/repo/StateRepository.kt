@@ -1,0 +1,273 @@
+package app.homemeters.shared.repo
+
+import app.homemeters.shared.model.HomeJson
+import app.homemeters.shared.model.HomeState
+import app.homemeters.shared.net.AuthResult
+import app.homemeters.shared.net.HomeApi
+import app.homemeters.shared.net.PutResult
+import app.homemeters.shared.net.StateResult
+import com.russhwolf.settings.Settings
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+private const val KEY_TOKEN = "home_token"
+private const val KEY_STATE = "home_state"
+private const val KEY_REV = "home_rev"
+private const val KEY_PENDING = "home_pending"
+
+/**
+ * Mirrors the web app's sync behavior (source of truth: public/index.html `push/load`):
+ * - optimistic local apply, then PUT with the known rev;
+ * - 409 -> fetch fresh, re-apply the change once, PUT again;
+ * - network failure -> keep the whole state locally, retry on demand/online.
+ */
+class StateRepository(
+    private val api: HomeApi,
+    private val storage: Settings,
+) {
+    var token: String?
+        get() = storage.getStringOrNull(KEY_TOKEN)
+        private set(value) {
+            if (value == null) storage.remove(KEY_TOKEN) else storage.putString(KEY_TOKEN, value)
+        }
+
+    var state: HomeState = HomeState()
+        private set
+    var rev: Int = 0
+        private set
+    var loaded: Boolean = false
+        private set
+
+    fun isLoggedIn(): Boolean = token != null
+
+    suspend fun login(login: String, password: String): AuthResult {
+        val result = api.login(login, password)
+        if (result is AuthResult.Ok) {
+            token = result.token
+            loaded = false
+        }
+        return result
+    }
+
+    suspend fun register(login: String, password: String): AuthResult {
+        val result = api.register(login, password)
+        if (result is AuthResult.Ok) {
+            token = result.token
+            loaded = false
+        }
+        return result
+    }
+
+    suspend fun logout() {
+        api.logout(token)
+        token = null
+        loaded = false
+        state = HomeState()
+        rev = 0
+        storage.remove(KEY_STATE)
+        storage.remove(KEY_REV)
+        storage.remove(KEY_PENDING)
+    }
+
+    sealed interface LoadResult {
+        /** Fresh data from the server. */
+        data class Fresh(val state: HomeState, val rev: Int) : LoadResult
+
+        /** Nothing on the server yet; state holds the defaults. */
+        data class Empty(val state: HomeState, val message: String) : LoadResult
+
+        /** No connection; state holds the last cached copy. */
+        data class Offline(val message: String) : LoadResult
+        data object Unauthorized : LoadResult
+        data class Error(val message: String) : LoadResult
+    }
+
+    suspend fun load(): LoadResult {
+        val pending = pendingOrNull()
+        return when (val r = api.getState(token)) {
+            is StateResult.Ok -> {
+                rev = r.rev
+                state = decodeState(r.data)
+                loaded = true
+                cacheState(r.data, r.rev)
+                if (pending != null) {
+                    if (pending.first == r.rev) {
+                        state = pending.second
+                        when (val p = push()) {
+                            is PushResult.Saved -> LoadResult.Fresh(state, rev)
+                            is PushResult.ConflictStale -> LoadResult.Error(PENDING_STALE_MSG)
+                            is PushResult.Offline -> LoadResult.Offline(OFFLINE_MSG)
+                            is PushResult.Unauthorized -> LoadResult.Unauthorized
+                            is PushResult.Error -> LoadResult.Error("Не удалось отправить записи, сделанные без связи.")
+                        }
+                    } else {
+                        clearPending()
+                        LoadResult.Error(PENDING_STALE_MSG)
+                    }
+                } else {
+                    LoadResult.Fresh(state, rev)
+                }
+            }
+            StateResult.Empty -> {
+                rev = 0
+                state = if (pending != null && pending.first == 0) pending.second else HomeState()
+                loaded = true
+                LoadResult.Empty(
+                    state,
+                    "На сервере пока пусто — показаны начальные данные. Первое сохранение запишет их.",
+                )
+            }
+            StateResult.Unauthorized -> LoadResult.Unauthorized
+            is StateResult.Error -> {
+                val cached = cachedOrNull()
+                if (cached != null) {
+                    state = cached.second
+                    rev = cached.first
+                    loaded = true
+                }
+                LoadResult.Offline("Не удалось загрузить данные. Проверьте интернет и повторите попытку.")
+            }
+        }
+    }
+
+    sealed interface CommitResult {
+        data class Saved(val rev: Int, val message: String) : CommitResult
+        data class ConflictReloaded(val message: String) : CommitResult
+        data class OfflineSaved(val message: String) : CommitResult
+        data object Unauthorized : CommitResult
+        data class Error(val message: String) : CommitResult
+    }
+
+    /**
+     * Applies [mutate] to the local state optimistically (caller re-renders),
+     * then pushes. On conflict: fetch fresh, re-apply once, push again.
+     * On network error: keep the modified state locally as pending.
+     */
+    suspend fun commit(message: String, mutate: (HomeState) -> HomeState): CommitResult {
+        state = mutate(state)
+        return when (val p = push(mutate)) {
+            is PushResult.Saved -> CommitResult.Saved(p.rev, "$message Сохранено.")
+            is PushResult.ConflictStale -> CommitResult.ConflictReloaded(
+                "Данные изменились на другом устройстве. Показаны свежие — проверьте последнюю запись.",
+            )
+            is PushResult.Offline -> CommitResult.OfflineSaved(
+                "Нет связи. Запись сохранена на телефоне — отправлю, когда появится интернет.",
+            )
+            is PushResult.Unauthorized -> CommitResult.Unauthorized
+            is PushResult.Error -> CommitResult.Error("Не удалось сохранить. Попробуйте ещё раз.")
+        }
+    }
+
+    private sealed interface PushResult {
+        data class Saved(val rev: Int) : PushResult
+        data object ConflictStale : PushResult
+        data object Offline : PushResult
+        data object Unauthorized : PushResult
+        data class Error(val message: String) : PushResult
+    }
+
+    private suspend fun push(mutate: ((HomeState) -> HomeState)? = null): PushResult {
+        val data = stateToJson(state)
+        return when (val r = api.putState(token, rev, data)) {
+            is PutResult.Ok -> {
+                rev = r.rev
+                clearPending()
+                cacheState(HomeJson.encodeToString(HomeState.serializer(), state), r.rev)
+                PushResult.Saved(r.rev)
+            }
+            is PutResult.Conflict -> {
+                // changed on another device: take fresh data, re-apply this change once
+                when (val g = api.getState(token)) {
+                    is StateResult.Ok -> {
+                        rev = g.rev
+                        state = decodeState(g.data)
+                        if (mutate != null) {
+                            state = mutate(state)
+                            return when (val r2 = api.putState(token, rev, stateToJson(state))) {
+                                is PutResult.Ok -> {
+                                    rev = r2.rev
+                                    clearPending()
+                                    cacheState(HomeJson.encodeToString(HomeState.serializer(), state), r2.rev)
+                                    PushResult.Saved(r2.rev)
+                                }
+                                is PutResult.Conflict -> {
+                                    loadFresh()
+                                    PushResult.ConflictStale
+                                }
+                                is PutResult.Unauthorized -> PushResult.Unauthorized
+                                else -> PushResult.Offline
+                            }
+                        }
+                        loadFresh()
+                        PushResult.ConflictStale
+                    }
+                    else -> PushResult.Offline
+                }
+            }
+            is PutResult.Unauthorized -> PushResult.Unauthorized
+            is PutResult.Error -> if (r.status in 500..599 || r.status == 0) {
+                keepPending()
+                PushResult.Offline
+            } else PushResult.Error(r.body)
+        }
+    }
+
+    private suspend fun loadFresh() {
+        val g = api.getState(token)
+        if (g is StateResult.Ok) {
+            rev = g.rev
+            state = decodeState(g.data)
+        }
+    }
+
+    private fun stateToJson(s: HomeState): JsonObject =
+        HomeJson.encodeToJsonElement(HomeState.serializer(), s).jsonObject
+
+    private fun decodeState(text: String): HomeState =
+        HomeJson.decodeFromString(HomeState.serializer(), text)
+
+    private fun cacheState(text: String, rev: Int) {
+        storage.putString(KEY_STATE, text)
+        storage.putInt(KEY_REV, rev)
+    }
+
+    private fun keepPending() {
+        storage.putString(
+            KEY_PENDING,
+            buildJsonObject {
+                put("rev", rev)
+                put("data", HomeJson.encodeToString(HomeState.serializer(), state))
+            }.toString(),
+        )
+    }
+
+    private fun pendingOrNull(): Pair<Int, HomeState>? {
+        val text = storage.getStringOrNull(KEY_PENDING) ?: return null
+        return runCatching {
+            val o = HomeJson.parseToJsonElement(text).jsonObject
+            o.getValue("rev").jsonPrimitive.int to decodeState(o.getValue("data").jsonObject.toString())
+        }.getOrNull()
+    }
+
+    private fun cachedOrNull(): Pair<Int, HomeState>? {
+        val text = storage.getStringOrNull(KEY_STATE) ?: return null
+        return runCatching {
+            storage.getInt(KEY_REV, 0) to decodeState(text)
+        }.getOrNull()
+    }
+
+    private fun clearPending() {
+        storage.remove(KEY_PENDING)
+    }
+
+    private companion object {
+        const val OFFLINE_MSG = "Нет связи."
+        const val PENDING_STALE_MSG =
+            "Записи, внесённые без связи, устарели: данные изменились на другом устройстве. Внесите их ещё раз."
+    }
+}

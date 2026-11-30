@@ -1,0 +1,402 @@
+package app.homemeters.android
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.homemeters.android.ui.fmt
+import app.homemeters.shared.calc.Dates
+import app.homemeters.shared.calc.meterCalc
+import app.homemeters.shared.model.OilEntry
+import app.homemeters.shared.model.Payment
+import app.homemeters.shared.model.Reading
+import app.homemeters.shared.repo.StateRepository
+import app.homemeters.shared.repo.StateRepository.CommitResult
+import app.homemeters.shared.repo.StateRepository.LoadResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** App state holder: wires the shared repository to Compose UI state. */
+class AppModel(
+    val repo: StateRepository,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+) {
+    var loggedIn by mutableStateOf(repo.isLoggedIn())
+        private set
+    var section by mutableStateOf(app.homemeters.android.ui.Section.SUM)
+    var status by mutableStateOf(Status())
+    var loading by mutableStateOf(true)
+        private set
+    var dataVersion by mutableIntStateOf(0)
+        private set
+
+    data class Status(val text: String = "", val kind: String = "", val actionLabel: String? = null)
+
+    private var statusAction: (suspend () -> Unit)? = null
+    private var spikeConfirmPending = false
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        if (!repo.isLoggedIn()) {
+            loggedIn = false
+            loading = false
+            return
+        }
+        scope.launch {
+            loading = true
+            when (val r = repo.load()) {
+                is LoadResult.Unauthorized -> {
+                    loggedIn = false
+                    setStatus("Сессия истекла. Войдите снова.", "err")
+                }
+                is LoadResult.Error -> setStatus(r.message, "err")
+                is LoadResult.Offline -> setStatus(r.message, "err")
+                is LoadResult.Empty -> setStatus(r.message, "")
+                is LoadResult.Fresh -> clearStatus()
+            }
+            loading = false
+            dataVersion++
+        }
+    }
+
+    fun login(login: String, password: String, onDone: (String?) -> Unit) {
+        scope.launch {
+            when (val r = repo.login(login, password)) {
+                is app.homemeters.shared.net.AuthResult.Ok -> {
+                    loggedIn = true
+                    onDone(null)
+                    refresh()
+                }
+                is app.homemeters.shared.net.AuthResult.Failure -> onDone(loginError(r.status))
+            }
+        }
+    }
+
+    fun register(login: String, password: String, onDone: (String?) -> Unit) {
+        scope.launch {
+            when (val r = repo.register(login, password)) {
+                is app.homemeters.shared.net.AuthResult.Ok -> {
+                    loggedIn = true
+                    onDone(null)
+                    refresh()
+                }
+                is app.homemeters.shared.net.AuthResult.Failure -> onDone(registerError(r.status))
+            }
+        }
+    }
+
+    fun logout() {
+        scope.launch {
+            repo.logout()
+            loggedIn = false
+            section = app.homemeters.android.ui.Section.SUM
+            clearStatus()
+        }
+    }
+
+    fun selectSection(s: app.homemeters.android.ui.Section) {
+        section = s
+        spikeConfirmPending = false
+    }
+
+    fun setStatus(text: String, kind: String = "", actionLabel: String? = null, action: (suspend () -> Unit)? = null) {
+        status = Status(text, kind, actionLabel)
+        statusAction = action
+    }
+
+    fun clearStatus() {
+        status = Status()
+        statusAction = null
+    }
+
+    fun runStatusAction() {
+        val a = statusAction ?: return
+        scope.launch { a() }
+    }
+
+    /**
+     * Optimistic commit wrapper used by every mutation.
+     * Trailing lambda = [mutate]; [onSaved] lets one caller (markPaid) install its undo action.
+     */
+    private fun commit(
+        message: String,
+        onSaved: (suspend () -> Unit)? = null,
+        mutate: (app.homemeters.shared.model.HomeState) -> app.homemeters.shared.model.HomeState,
+    ) {
+        scope.launch {
+            when (val r = repo.commit(message, mutate)) {
+                is CommitResult.Saved -> {
+                    if (onSaved != null) onSaved() else setStatus(r.message, "ok")
+                }
+                is CommitResult.ConflictReloaded -> setStatus(r.message, "err")
+                is CommitResult.OfflineSaved -> setStatus(
+                    r.message,
+                    "wait",
+                    "Отправить сейчас",
+                ) { retryPendingPush() }
+                is CommitResult.Unauthorized -> {
+                    loggedIn = false
+                    setStatus("Сессия истекла. Войдите снова.", "err")
+                }
+                is CommitResult.Error -> setStatus(r.message, "err")
+            }
+            dataVersion++
+        }
+    }
+
+    suspend fun retryPendingPush() {
+        when (val r = repo.load()) {
+            is LoadResult.Fresh -> setStatus("Записи, внесённые без связи, отправлены.", "ok")
+            is LoadResult.Error -> setStatus(r.message, "err")
+            is LoadResult.Offline -> setStatus(r.message, "err")
+            is LoadResult.Empty -> setStatus(r.message, "")
+            is LoadResult.Unauthorized -> {
+                loggedIn = false
+                setStatus("Сессия истекла. Войдите снова.", "err")
+            }
+        }
+        dataVersion++
+    }
+
+    // ---------- meters (Свет / Вода) ----------
+
+    /**
+     * Port of the web form validation (meterBind f_read.onsubmit).
+     * A spike warning must be confirmed: call again with force=true.
+     */
+    fun addReading(sec: app.homemeters.android.ui.Section, date: String, value: Double, force: Boolean = false): AddReadingResult {
+        val meter = meterOf(sec) ?: return AddReadingResult.Error("Нет такого счётчика.")
+        if (date.isBlank()) return AddReadingResult.Error("Укажите дату.")
+        val c = meterCalc(meter)
+        val dp = if (meter.unit == "м³") 3 else 0
+        val before = c.r.filter { Dates.parseUtc(it.date) < Dates.parseUtc(date) }.lastOrNull()
+        val after = c.r.firstOrNull { Dates.parseUtc(it.date) > Dates.parseUtc(date) }
+        if (before != null && value < before.value) {
+            return AddReadingResult.Error(
+                "Меньше показания от ${fd(before.date)} (${fmt(before.value, dp)}). Проверьте число.",
+            )
+        }
+        if (after != null && value > after.value) {
+            return AddReadingResult.Error(
+                "Больше показания от ${fd(after.date)} (${fmt(after.value, dp)}). Проверьте дату или число.",
+            )
+        }
+        val daily = c.daily
+        if (before != null && daily != null && daily > 0 && !force && !spikeConfirmPending) {
+            val days = ((Dates.parseUtc(date) - Dates.parseUtc(before.date)) / Dates.DAY_MS).coerceAtLeast(1)
+            val rate = (value - before.value) / days
+            if (rate > daily * 5) {
+                spikeConfirmPending = true
+                val times = fmt(rate / daily)
+                return AddReadingResult.SpikeWarning(
+                    "Это ${fmt(rate, if (dp > 0) 3 else 1)} ${meter.unit} в день — в $times раз больше обычного. Если всё верно, добавьте показание ещё раз.",
+                )
+            }
+        }
+        spikeConfirmPending = false
+        commit("Показание добавлено.") { s ->
+            val m = meterOfState(s, sec)
+            val readings = m.readings.filter { it.date != date } + Reading(date, value)
+            s.copy(meters = s.meters.withMeter(sec, m.copy(readings = readings)))
+        }
+        return AddReadingResult.Ok
+    }
+
+    fun deleteReading(sec: app.homemeters.android.ui.Section, date: String) {
+        commit("Показание удалено.") { s ->
+            val m = meterOfState(s, sec)
+            s.copy(meters = s.meters.withMeter(sec, m.copy(readings = m.readings.filter { it.date != date })))
+        }
+    }
+
+    fun saveTariff(
+        sec: app.homemeters.android.ui.Section,
+        price: Double,
+        base: Double,
+        norm: Double,
+        abs: Double,
+        nk: Boolean,
+    ) {
+        commit("Тариф сохранён.") { s ->
+            val m = meterOfState(s, sec)
+            s.copy(
+                meters = s.meters.withMeter(
+                    sec,
+                    m.copy(price = price, base = base, norm = norm, abs = abs, nk = nk),
+                ),
+            )
+        }
+    }
+
+    // ---------- oil ----------
+
+    fun addOilMeasure(date: String, cm: Double): String? {
+        val oil = repo.state.oil
+        if (date.isBlank()) return "Укажите дату."
+        if (oil.heightCm > 0 && cm > oil.heightCm) {
+            return "Больше высоты бака (${fmt(oil.heightCm)} см). Проверьте число или настройки бака."
+        }
+        commit("Замер добавлен.") { s ->
+            val o = s.oil
+            val entries = o.entries.filter { !(it.d == date && it.cm != null) } + OilEntry(d = date, cm = cm)
+            s.copy(oil = o.copy(entries = entries))
+        }
+        return null
+    }
+
+    fun addOilFill(date: String, liters: Double, eur: Double): String? {
+        if (date.isBlank()) return "Укажите дату."
+        commit("Заправка записана.") { s ->
+            val o = s.oil
+            s.copy(oil = o.copy(entries = o.entries + OilEntry(d = date, l = liters, eur = eur)))
+        }
+        return null
+    }
+
+    fun deleteOilEntry(entry: OilEntry) {
+        commit("Запись удалена.") { s ->
+            s.copy(oil = s.oil.copy(entries = s.oil.entries.filterNot { it == entry }))
+        }
+    }
+
+    fun saveTank(tankL: Double, heightCm: Double, nk: Boolean) {
+        commit("Бак сохранён.") { s ->
+            s.copy(oil = s.oil.copy(tankL = tankL, heightCm = heightCm, nk = nk))
+        }
+    }
+
+    // ---------- payments (Аренда / Nebenkosten) ----------
+
+    fun addPayment(sec: app.homemeters.android.ui.Section, date: String, amount: Double, note: String): String? {
+        if (date.isBlank()) return "Укажите дату."
+        commit("Платёж добавлен.") { s ->
+            val acc = accountOf(s, sec)
+            val updated = acc.copy(payments = acc.payments + Payment(d = date, eur = amount, note = note.trim()))
+            withAccount(s, sec, updated)
+        }
+        return null
+    }
+
+    fun deletePayment(sec: app.homemeters.android.ui.Section, payment: Payment) {
+        commit("Платёж удалён.") { s ->
+            val acc = accountOf(s, sec)
+            val updated = acc.copy(payments = acc.payments.filterNot { it == payment })
+            withAccount(s, sec, updated)
+        }
+    }
+
+    fun markPaid(sec: app.homemeters.android.ui.Section) {
+        val acc = repo.state.let { accountOf(it, sec) }
+        val amount = acc.monthly
+        val d = Dates.today()
+        val note = (if (sec == app.homemeters.android.ui.Section.RENT) "Miete " else "Vorauszahlung ") +
+            monthLabel(Dates.nowK())
+        val newPayment = Payment(d = d, eur = amount, note = note)
+        commit(
+            "Оплата отмечена.",
+            mutate = { s ->
+                val a = accountOf(s, sec)
+                withAccount(s, sec, a.copy(payments = a.payments + newPayment))
+            },
+            onSaved = {
+                // one-shot undo, like the web
+                setStatus("Оплата отмечена. Сохранено.", "ok", "Отменить") {
+                    commit("Отметка оплаты отменена.") { s ->
+                        val a = accountOf(s, sec)
+                        withAccount(s, sec, a.copy(payments = a.payments.filterNot { it == newPayment }))
+                    }
+                }
+            },
+        )
+    }
+
+    fun saveMonthly(sec: app.homemeters.android.ui.Section, monthly: Double, since: String) {
+        commit("Сохранено.") { s ->
+            val acc = accountOf(s, sec)
+            withAccount(s, sec, acc.copy(monthly = monthly, since = since))
+        }
+    }
+
+    // ---------- helpers ----------
+
+    private fun meterOf(sec: app.homemeters.android.ui.Section) =
+        when (sec) {
+            app.homemeters.android.ui.Section.POWER -> repo.state.meters.power
+            app.homemeters.android.ui.Section.WATER -> repo.state.meters.water
+            else -> null
+        }
+
+    private fun meterOfState(s: app.homemeters.shared.model.HomeState, sec: app.homemeters.android.ui.Section) =
+        when (sec) {
+            app.homemeters.android.ui.Section.POWER -> s.meters.power
+            app.homemeters.android.ui.Section.WATER -> s.meters.water
+            else -> s.meters.power
+        }
+
+    private fun app.homemeters.shared.model.Meters.withMeter(
+        sec: app.homemeters.android.ui.Section,
+        meter: app.homemeters.shared.model.Meter,
+    ) = when (sec) {
+        app.homemeters.android.ui.Section.POWER -> copy(power = meter)
+        app.homemeters.android.ui.Section.WATER -> copy(water = meter)
+        else -> this
+    }
+
+    private fun accountOf(s: app.homemeters.shared.model.HomeState, sec: app.homemeters.android.ui.Section) =
+        if (sec == app.homemeters.android.ui.Section.NK) s.nk else s.rent
+
+    private fun withAccount(
+        s: app.homemeters.shared.model.HomeState,
+        sec: app.homemeters.android.ui.Section,
+        acc: app.homemeters.shared.model.PaymentAccount,
+    ) = if (sec == app.homemeters.android.ui.Section.NK) s.copy(nk = acc) else s.copy(rent = acc)
+
+    private fun monthLabel(k: Int): String = app.homemeters.shared.calc.ymLabel(k)
+
+    private fun fd(date: String): String {
+        val p = date.split('-')
+        if (p.size != 3) return date
+        return p[2] + "." + p[1] + "." + p[0].takeLast(2)
+    }
+
+    private fun loginError(status: Int) = when (status) {
+        401 -> "Не подошёл логин или пароль. Попробуйте ещё раз."
+        0 -> "Нет связи с сервером. Проверьте интернет."
+        503 -> "Сервер ещё настраивается: не задан SESSION_SECRET или база. Смотрите README."
+        else -> "Сервер сейчас не отвечает. Попробуйте через минуту."
+    }
+
+    private fun registerError(status: Int) = when (status) {
+        400 -> "Логин — 3–32 символа (буквы, цифры, точка, дефис), пароль — от 6 знаков."
+        409 -> "Такой логин уже занят. Выберите другой."
+        0 -> "Нет связи с сервером. Проверьте интернет."
+        503 -> "Сервер ещё настраивается: не задан SESSION_SECRET или база. Смотрите README."
+        else -> "Сервер сейчас не отвечает. Попробуйте через минуту."
+    }
+}
+
+/** Result of the add-reading validation (spike warnings need a second tap, like the web). */
+sealed interface AddReadingResult {
+    data object Ok : AddReadingResult
+    data class Error(val message: String) : AddReadingResult
+    data class SpikeWarning(val message: String) : AddReadingResult
+}
+
+/** Days left hint shared by screens. */
+fun daysLeftHint(daysLeft: Double?): String? = daysLeft?.let { d ->
+    val n = d.roundToInt()
+    if (n < 45) "Пора заказывать: $n " + pluralDays(n) else "Хватит на $n " + pluralDays(n)
+}
+
+fun pluralDays(n: Int): String {
+    val a = abs(n) % 100
+    val m = a % 10
+    return if (a > 10 && a < 20) "дней" else if (m == 1) "день" else if (m in 2..4) "дня" else "дней"
+}

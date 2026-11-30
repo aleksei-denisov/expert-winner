@@ -692,9 +692,13 @@ function render(){
 }
 
 /* ---------- API ---------- */
+const TOKEN_KEY='home_token';
+const getToken=()=>{try{return localStorage.getItem(TOKEN_KEY)}catch(e){return null}};
+const setToken=t=>{try{t?localStorage.setItem(TOKEN_KEY,t):localStorage.removeItem(TOKEN_KEY)}catch(e){}};
+const authHeaders=()=>{const t=getToken();return t?{Authorization:'Bearer '+t}:{};};
 async function api(method, body){
-  const r = await fetch('/api/state', {method, credentials:'same-origin', headers:{'Content-Type':'application/json'}, body: body?JSON.stringify(body):undefined});
-  if (r.status===401) { showLogin(); throw new Error('401'); }
+  const r = await fetch('/api/state', {method, credentials:'same-origin', headers:{'Content-Type':'application/json',...authHeaders()}, body: body?JSON.stringify(body):undefined});
+  if (r.status===401) { setToken(null); showLogin(); throw new Error('401'); }
   return r;
 }
 let lastFocus=null, busy=false;
@@ -745,24 +749,34 @@ async function load(keepStatus){
     render(); if(!keepStatus) setStatus('');
   }catch(e){ if(e.message!=='401') setStatus('Не удалось загрузить данные. Проверьте интернет и обновите страницу.',true); }
 }
+let regMode=false;
 function showLogin(err){
   document.body.dataset.w='sum';
   $('tabs').innerHTML=''; $('hdr').innerHTML=''; setStatus('');
-  $('view').innerHTML=`<section class="plate login"><h2>Вход</h2>
+  $('view').innerHTML=`<section class="plate login"><h2>${regMode?'Регистрация':'Вход'}</h2>
     <form id="f_login" class="entry" style="grid-template-columns:1fr">
-      ${field('pw','Пароль','type="password" autocomplete="current-password" required')}
-      <p class="mute ${err?'bad':''}" id="lerr" role="alert" style="margin:0">${err||'На этом устройстве вход сохранится на 90 дней.'}</p>
-      <button class="btn" id="lbtn">Войти</button>
+      ${field('lg','Логин','type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required')}
+      ${field('pw','Пароль',`type="password" autocomplete="${regMode?'new-password':'current-password'}" required`)}
+      <p class="mute ${err?'bad':''}" id="lerr" role="alert" style="margin:0">${err||(regMode?'Логин — 3–32 символа: буквы, цифры, точка, дефис. Пароль — от 6 знаков.':'На этом устройстве вход сохранится на 90 дней.')}</p>
+      <button class="btn" id="lbtn">${regMode?'Создать аккаунт':'Войти'}</button>
+      <button type="button" class="link" id="lswitch" style="text-align:center">${regMode?'У меня уже есть аккаунт':'Создать аккаунт'}</button>
     </form></section>`;
+  $('lswitch').onclick=()=>{regMode=!regMode;showLogin();};
   $('f_login').onsubmit=async e=>{e.preventDefault();
     $('lbtn').disabled=true; $('lbtn').textContent='Проверяю…';
+    const path=regMode?'/api/register':'/api/login';
     try{
-      const r=await fetch('/api/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})});
-      if(r.ok) load(); else showLogin(r.status===401?'Пароль не подошёл. Попробуйте ещё раз.':'Сервер сейчас не отвечает. Попробуйте через минуту.');
+      const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:$('lg').value.trim(),password:$('pw').value})});
+      if(r.ok){const j=await r.json().catch(()=>null);setToken(j&&j.token?j.token:null);regMode=false;load();return;}
+      if(r.status===400) showLogin('Логин — 3–32 символа (буквы, цифры, точка, дефис), пароль — от 6 знаков.');
+      else if(r.status===409) showLogin('Такой логин уже занят. Выберите другой.');
+      else if(r.status===401) showLogin(regMode?'':'Не подошёл логин или пароль. Попробуйте ещё раз.');
+      else if(r.status===503) showLogin('Сервер ещё настраивается: не задан SESSION_SECRET или база. Смотрите README.');
+      else showLogin('Сервер сейчас не отвечает. Попробуйте через минуту.');
     }catch(err){ showLogin('Нет связи с сервером. Проверьте интернет.'); }
   };
 }
-async function logout(){ try{await fetch('/api/logout',{method:'POST',credentials:'same-origin'});}catch(e){} showLogin('Вы вышли.'); }
+async function logout(){ try{await fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:authHeaders()});}catch(e){} setToken(null); showLogin('Вы вышли.'); }
 window.addEventListener('online',()=>{ if(getPending()) retryPending(); });
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&getPending()) retryPending(); });
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1)||'sum';if(h!==tab){tab=h;setStatus('');render();window.scrollTo(0,0);}});
