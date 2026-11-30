@@ -101,22 +101,12 @@ data class Payment(
     val auto: Boolean = false,
 )
 
-/** Default state shown before anything was saved on the server (mirrors norm() on the web). */
-fun defaultState() = HomeState(
-    meters = Meters(
-        power = Meter(
-            name = "Электричество", unit = "кВт·ч", price = 28.11, priceUnit = "ct",
-            base = 190.11, norm = 3500.0, abs = 98.0, nk = false,
-            readings = listOf(
-                Reading("2026-06-23", 3845.0),
-                Reading("2026-10-10", 4849.0),
-                Reading("2026-10-31", 5052.0),
-                Reading("2026-11-23", 5229.0),
-            ),
-        ),
-        water = Meter(name = "Вода (холодная)", unit = "м³", price = 4.5, priceUnit = "eur", nk = true),
-    ),
-)
+/**
+ * Default state for a brand-new account: named meters with zero tariffs and
+ * no readings. In multi-user mode nothing is pre-seeded — real data arrives
+ * either from the server or via the one-time LEGACY_LOGIN migration.
+ */
+fun defaultState() = HomeState()
 
 /** Shared JSON settings: keep parity with what the web app writes. */
 val HomeJson: Json = Json {

@@ -219,7 +219,7 @@ details[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}
 <nav class="nav" aria-label="Разделы"><div id="tabs"></div></nav>
 <span id="hdr" hidden></span>
 
-<script id="state" type="application/json">{"v":2,"meters":{"power":{"name":"Электричество","unit":"кВт·ч","price":28.11,"priceUnit":"ct","base":190.11,"norm":3500,"abs":98,"nk":false,"readings":[["2026-06-23",3845],["2026-10-10",4849],["2026-10-31",5052],["2026-11-23",5229]]},"water":{"name":"Вода (холодная)","unit":"м³","price":4.5,"priceUnit":"eur","base":0,"norm":0,"abs":0,"nk":true,"readings":[]}},"oil":{"tankL":3000,"heightCm":150,"nk":false,"entries":[]},"nk":{"monthly":0,"payments":[]},"rent":{"monthly":0,"payments":[]}}</script>
+<script id="state" type="application/json">{"v":2,"meters":{"power":{"name":"Электричество","unit":"кВт·ч","price":0,"priceUnit":"ct","base":0,"norm":0,"abs":0,"nk":false,"readings":[]},"water":{"name":"Вода (холодная)","unit":"м³","price":0,"priceUnit":"eur","base":0,"norm":0,"abs":0,"nk":true,"readings":[]}},"oil":{"tankL":3000,"heightCm":150,"nk":false,"entries":[]},"nk":{"monthly":0,"payments":[]},"rent":{"monthly":0,"payments":[]}}</script>
 
 <script>
 let S = JSON.parse(document.getElementById('state').textContent);
@@ -741,7 +741,7 @@ async function retryPending(){ const p=getPending(); if(!p) return; S=p.data; RE
 async function load(keepStatus){
   try{
     const r = await api('GET');
-    if (r.status===404){ REV=0; const p=getPending(); if(p&&p.rev===0){S=p.data;} render(); setStatus('На сервере пока пусто — показаны начальные данные. Первое сохранение запишет их.'); return; }
+    if (r.status===404){ REV=0; const p=getPending(); if(p&&p.rev===0){S=p.data;} render(); setStatus('На сервере пока пусто. Внесите первое показание — при сохранении всё запишется.'); return; }
     if (!r.ok) throw new Error('server '+r.status);
     const j = await r.json(); S = j.data; REV = j.rev;
     const p=getPending();
@@ -757,7 +757,7 @@ function showLogin(err){
     <form id="f_login" class="entry" style="grid-template-columns:1fr">
       ${field('lg','Логин','type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required')}
       ${field('pw','Пароль',`type="password" autocomplete="${regMode?'new-password':'current-password'}" required`)}
-      <p class="mute ${err?'bad':''}" id="lerr" role="alert" style="margin:0">${err||(regMode?'Логин — 3–32 символа: буквы, цифры, точка, дефис. Пароль — от 6 знаков.':'На этом устройстве вход сохранится на 90 дней.')}</p>
+      <p class="mute ${err?'bad':''}" id="lerr" role="alert" style="margin:0">${err||(regMode?'Логин — 3–64 символа: буквы, цифры, точка, дефис, @ или +. Пароль — от 6 знаков.':'На этом устройстве вход сохранится на 90 дней.')}</p>
       <button class="btn" id="lbtn">${regMode?'Создать аккаунт':'Войти'}</button>
       <button type="button" class="link" id="lswitch" style="text-align:center">${regMode?'У меня уже есть аккаунт':'Создать аккаунт'}</button>
     </form></section>`;
@@ -768,7 +768,7 @@ function showLogin(err){
     try{
       const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:$('lg').value.trim(),password:$('pw').value})});
       if(r.ok){const j=await r.json().catch(()=>null);setToken(j&&j.token?j.token:null);regMode=false;load();return;}
-      if(r.status===400) showLogin('Логин — 3–32 символа (буквы, цифры, точка, дефис), пароль — от 6 знаков.');
+      if(r.status===400) showLogin('Логин — 3–64 символа (буквы, цифры, точка, дефис, @ или +), пароль — от 6 знаков.');
       else if(r.status===409) showLogin('Такой логин уже занят. Выберите другой.');
       else if(r.status===401) showLogin(regMode?'':'Не подошёл логин или пароль. Попробуйте ещё раз.');
       else if(r.status===503) showLogin('Сервер ещё настраивается: не задан SESSION_SECRET или база. Смотрите README.');

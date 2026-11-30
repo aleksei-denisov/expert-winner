@@ -119,7 +119,7 @@ class StateRepository(
                 loaded = true
                 LoadResult.Empty(
                     state,
-                    "На сервере пока пусто — показаны начальные данные. Первое сохранение запишет их.",
+                    "На сервере пока пусто. Внесите первое показание — при сохранении всё запишется.",
                 )
             }
             StateResult.Unauthorized -> LoadResult.Unauthorized

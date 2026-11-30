@@ -1,106 +1,13 @@
 {
  "nowK": 24322,
  "power": {
-  "r": [
-   [
-    "2026-06-23",
-    3845
-   ],
-   [
-    "2026-10-10",
-    4849
-   ],
-   [
-    "2026-10-31",
-    5052
-   ],
-   [
-    "2026-11-23",
-    5229
-   ]
-  ],
-  "ppu": 0.2811,
-  "months": [
-   {
-    "key": 24317,
-    "label": "Июн 26",
-    "qty": 73.688073,
-    "days": 8,
-    "fc": false,
-    "dim": 30,
-    "partial": true,
-    "cost": 24.938384,
-    "norm": 76.712329
-   },
-   {
-    "key": 24318,
-    "label": "Июл 26",
-    "qty": 285.541284,
-    "days": 31,
-    "fc": false,
-    "dim": 31,
-    "partial": false,
-    "cost": 96.108155,
-    "norm": 297.260274
-   },
-   {
-    "key": 24319,
-    "label": "Авг 26",
-    "qty": 285.541284,
-    "days": 31,
-    "fc": false,
-    "dim": 31,
-    "partial": false,
-    "cost": 96.108155,
-    "norm": 297.260274
-   },
-   {
-    "key": 24320,
-    "label": "Сен 26",
-    "qty": 276.330275,
-    "days": 30,
-    "fc": false,
-    "dim": 30,
-    "partial": false,
-    "cost": 93.51894,
-    "norm": 287.671233
-   },
-   {
-    "key": 24321,
-    "label": "Окт 26",
-    "qty": 293.594735,
-    "days": 31,
-    "fc": false,
-    "dim": 31,
-    "partial": false,
-    "cost": 98.37198,
-    "norm": 297.260274
-   },
-   {
-    "key": 24322,
-    "label": "Ноя 26",
-    "qty": 169.304348,
-    "days": 22,
-    "fc": true,
-    "dim": 30,
-    "partial": true,
-    "fcQty": 230.869565,
-    "cost": 59.209286,
-    "norm": 210.958904
-   }
-  ],
-  "days": 153,
-  "used": 1384,
-  "daily": 9.045752,
-  "year": 3301.699346,
-  "lastRate": 7.695652,
-  "costTotal": 468.732345,
-  "yearCost": 1118.217686,
-  "paid": 492.616016
+  "r": [],
+  "ppu": 0,
+  "months": []
  },
  "water": {
   "r": [],
-  "ppu": 4.5,
+  "ppu": 0,
   "months": []
  },
  "oil": {
@@ -111,86 +18,7 @@
  "rent": [],
  "nk": [],
  "summary": {
-  "months": [
-   {
-    "key": 24317,
-    "label": "Июн 26",
-    "power": 24.938384,
-    "water": null,
-    "oil": null,
-    "rent": null,
-    "nk": null,
-    "total": 24.938384
-   },
-   {
-    "key": 24318,
-    "label": "Июл 26",
-    "power": 96.108155,
-    "water": null,
-    "oil": null,
-    "rent": null,
-    "nk": null,
-    "total": 96.108155
-   },
-   {
-    "key": 24319,
-    "label": "Авг 26",
-    "power": 96.108155,
-    "water": null,
-    "oil": null,
-    "rent": null,
-    "nk": null,
-    "total": 96.108155
-   },
-   {
-    "key": 24320,
-    "label": "Сен 26",
-    "power": 93.51894,
-    "water": null,
-    "oil": null,
-    "rent": null,
-    "nk": null,
-    "total": 93.51894
-   },
-   {
-    "key": 24321,
-    "label": "Окт 26",
-    "power": 98.37198,
-    "water": null,
-    "oil": null,
-    "rent": null,
-    "nk": null,
-    "total": 98.37198
-   },
-   {
-    "key": 24322,
-    "label": "Ноя 26",
-    "power": 59.209286,
-    "water": null,
-    "oil": null,
-    "rent": null,
-    "nk": null,
-    "total": 59.209286
-   }
-  ],
-  "full": [
-   24317,
-   24318,
-   24319,
-   24320,
-   24321
-  ],
-  "avg": {
-   "rent": 0,
-   "nk": 0,
-   "power": 96.026808,
-   "water": 0,
-   "oil": 0,
-   "total": 96.026808
-  },
-  "span": {
-   "power": 4
-  }
+  "months": []
  },
  "state": {
   "v": 2,
@@ -198,35 +26,18 @@
    "power": {
     "name": "Электричество",
     "unit": "кВт·ч",
-    "price": 28.11,
+    "price": 0,
     "priceUnit": "ct",
-    "base": 190.11,
-    "norm": 3500,
-    "abs": 98,
+    "base": 0,
+    "norm": 0,
+    "abs": 0,
     "nk": false,
-    "readings": [
-     [
-      "2026-06-23",
-      3845
-     ],
-     [
-      "2026-10-10",
-      4849
-     ],
-     [
-      "2026-10-31",
-      5052
-     ],
-     [
-      "2026-11-23",
-      5229
-     ]
-    ]
+    "readings": []
    },
    "water": {
     "name": "Вода (холодная)",
     "unit": "м³",
-    "price": 4.5,
+    "price": 0,
     "priceUnit": "eur",
     "base": 0,
     "norm": 0,
