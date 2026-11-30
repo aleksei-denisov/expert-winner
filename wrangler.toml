@@ -1,4 +1,4 @@
-name = "home-meters"
+name = "verbrauch-expert"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 # keep variables set in the Cloudflare dashboard (SESSION_SECRET, LEGACY_LOGIN) on every deploy
@@ -18,12 +18,12 @@ binding = "STATE"
 id = "09133ec43a6d4c16af62ea865b7292ac"
 
 # D1 database: users, per-user state, daily backups.
-# Create it once (dashboard: Storage & Databases -> D1 -> Create, or
-# `npx wrangler d1 create home-meters`) and paste its database_id here.
-# Apply migrations with: npx wrangler d1 migrations apply home-meters --remote
+# database_name must match the D1 database name in the Cloudflare dashboard;
+# database_id is already set. Apply migrations with:
+#   npx wrangler d1 migrations apply verbrauch-expert --remote
 [[d1_databases]]
 binding = "DB"
-database_name = "home-meters"
+database_name = "REPLACE_WITH_D1_NAME"
 database_id = "49c4eb3e-f0bb-43a3-96a1-083f1d6c5368"
 migrations_dir = "migrations"
 
