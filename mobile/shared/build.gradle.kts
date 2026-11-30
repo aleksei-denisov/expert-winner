@@ -13,7 +13,11 @@ kotlin {
         }
     }
     // Pure JVM target: lets domain tests run on any machine without the Android SDK.
-    jvm()
+    jvm {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
+    }
 
     sourceSets {
         commonMain.dependencies {

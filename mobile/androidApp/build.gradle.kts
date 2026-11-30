@@ -4,6 +4,15 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Pin the Kotlin JVM target so the build works on any Gradle JDK (17, 21, ...):
+// Java is pinned to 17 via compileOptions, Kotlin must match or AGP fails with
+// "Inconsistent JVM-target compatibility".
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 android {
     namespace = "app.homemeters.android"
     compileSdk = 35

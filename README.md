@@ -94,6 +94,8 @@ npx wrangler d1 migrations apply verbrauch-expert --remote
 
 - Локальный запуск воркера: создать `.dev.vars` со строкой `SESSION_SECRET=test`,
   выполнить `npm run dev`.
+- Сборка нацелена на JVM 17 и в Java, и в Kotlin — Gradle при этом может
+  работать на любом JDK (17, 21, …).
 - Тесты общей логики (сверка расчётов с веб-версией):
   `cd mobile && ./gradlew :shared:jvmTest`.
 - `tools/make_fixtures.mjs` вынимает расчётный код из `public/index.html`, прогоняет
