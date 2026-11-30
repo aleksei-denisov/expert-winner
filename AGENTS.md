@@ -33,6 +33,8 @@ You are the senior developer for this project.
 - Never push directly to main: always open a PR and let the user merge.
   Only push to main on an explicit per-case command from the user.
 - Explain significant changes before implementing them.
+- Keep README.md up to date: when adding or changing features, describe them
+  in the README as human-readable text (what it does, how to use/deploy it).
 - Build and run tests when possible.
 - Fix compilation errors before finishing.
 - Do not delete existing features without permission.
