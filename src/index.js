@@ -25,7 +25,7 @@ const COOKIE = "session";
 const PBKDF2_ITERATIONS = 10_000; // kept low enough for the Workers free CPU limit
 const MIN_PASSWORD = 6;
 
-const LOGIN_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$/;
+const LOGIN_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.@+-]{2,63}$/;
 
 const enc = new TextEncoder();
 
@@ -118,12 +118,12 @@ async function handleAuth(request, env, pathname) {
 
   let body = {};
   try { body = await request.json(); } catch {}
-  const login = typeof body.login === "string" ? body.login.trim() : "";
+  const login = typeof body.login === "string" ? body.login.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
 
   if (isRegister) {
     if (!LOGIN_RE.test(login) || password.length < MIN_PASSWORD)
-      return json({ error: "login must be 3-32 chars (letters, digits, . _ -), password at least 6" }, 400);
+      return json({ error: "login must be 3-64 chars (letters, digits, . _ - @ +), password at least 6" }, 400);
     const taken = await env.DB.prepare("SELECT id FROM users WHERE login = ?").bind(login).first();
     if (taken) {
       await wait(1000); // slow down account enumeration
