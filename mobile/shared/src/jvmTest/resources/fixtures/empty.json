@@ -1,0 +1,64 @@
+{
+ "nowK": 24322,
+ "power": {
+  "r": [],
+  "ppu": 0.2811,
+  "months": []
+ },
+ "water": {
+  "r": [],
+  "ppu": 4.5,
+  "months": []
+ },
+ "oil": {
+  "e": [],
+  "ppl": null,
+  "months": []
+ },
+ "rent": [],
+ "nk": [],
+ "summary": {
+  "months": []
+ },
+ "state": {
+  "v": 2,
+  "meters": {
+   "power": {
+    "name": "Электричество",
+    "unit": "кВт·ч",
+    "price": 28.11,
+    "priceUnit": "ct",
+    "base": 190.11,
+    "norm": 3500,
+    "abs": 98,
+    "nk": false,
+    "readings": []
+   },
+   "water": {
+    "name": "Вода (холодная)",
+    "unit": "м³",
+    "price": 4.5,
+    "priceUnit": "eur",
+    "base": 0,
+    "norm": 0,
+    "abs": 0,
+    "nk": true,
+    "readings": []
+   }
+  },
+  "oil": {
+   "tankL": 3000,
+   "heightCm": 150,
+   "nk": false,
+   "entries": []
+  },
+  "nk": {
+   "monthly": 0,
+   "payments": []
+  },
+  "rent": {
+   "monthly": 0,
+   "payments": []
+  }
+ }
+}
