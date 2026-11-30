@@ -24,7 +24,7 @@ id = "09133ec43a6d4c16af62ea865b7292ac"
 [[d1_databases]]
 binding = "DB"
 database_name = "home-meters"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "49c4eb3e-f0bb-43a3-96a1-083f1d6c5368"
 migrations_dir = "migrations"
 
 # Secrets — set in the dashboard (Settings -> Variables and Secrets) or with
