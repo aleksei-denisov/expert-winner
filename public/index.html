@@ -600,7 +600,8 @@ function basis(k,n){ if(!n) return ''; const w=n+' '+plural(n,'месяц','ме
 let houseAnimated=false;
 function summaryView(){
   const c=summaryCalc();
-  if(!c.months.length) return `<header class="hero"><div class="title"><h1>Дом</h1></div><p class="empty-hint">Дом пока пустой. Начните со «Света» — внесите показание счётчика.</p></header>`;
+  if(!c.months.length) return `<header class="hero"><div class="title"><h1>Дом</h1></div><p class="empty-hint">Дом пока пустой. Начните со «Света» — внесите показание счётчика.</p></header>
+  <div class="wrap"><p style="text-align:center;margin:28px 0 0"><button class="link" id="logout">Выйти</button></p></div>`;
   const y=today().slice(0,4), yearSum=c.months.filter(o=>String(Math.floor(o.key/12))===y).reduce((s,o)=>s+o.total,0);
   const cur=c.months.find(o=>o.key===nowK())||{total:0};
   const ORDER=['oil','water','power','nk','rent'];               // top floor -> foundation
