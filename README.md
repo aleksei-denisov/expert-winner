@@ -11,24 +11,33 @@ wrangler.toml       — конфигурация воркера
 
 ## Развёртывание
 
+Аккаунты: вход по логину и паролю, регистрация открыта (`/api/register`).
+Данные пользователей лежат в D1, старые (однопользовательские) — в KV и один раз
+переносятся в аккаунт с логином `LEGACY_LOGIN`.
+
 ### Вариант A — через дашборд Cloudflare (без терминала)
 
-1. **KV:** Storage & Databases → KV → *Create namespace* → имя `STATE`. Скопируйте его ID.
-2. Вставьте ID в `wrangler.toml` вместо `REPLACE_WITH_KV_NAMESPACE_ID` и закоммитьте.
-3. **Воркер:** Workers & Pages → *Create* → *Import a repository* → выберите `expert-winner`.
+1. **D1:** Storage & Databases → D1 SQL Database → *Create* → имя `home-meters`. Скопируйте его ID.
+2. Вставьте ID в `wrangler.toml` вместо `REPLACE_WITH_D1_DATABASE_ID` и закоммитьте.
+3. **Миграции:** один раз примените схему — локально `npx wrangler d1 migrations apply home-meters --remote`
+   (нужен `wrangler login`), или вставьте SQL из `migrations/0001_init.sql` в консоль D1 в дашборде.
+4. **KV:** Storage & Databases → KV → *Create namespace* → имя `STATE`. Скопируйте его ID в `wrangler.toml` (уже задан для этого проекта).
+5. **Воркер:** Workers & Pages → *Create* → *Import a repository* → выберите `expert-winner`.
    Build command оставьте пустым, deploy command — `npx wrangler deploy`.
-4. **Пароль:** в настройках воркера → Settings → Variables and Secrets → *Add* →
-   тип **Text** (или Secret), имя `APP_PASSWORD`, значение — ваш пароль.
-   Не вписывайте пароль в `wrangler.toml` — он попадёт в GitHub.
-5. Откройте адрес воркера (`https://home-meters.<ваш-аккаунт>.workers.dev`) и войдите паролем.
+6. **Секреты:** в настройках воркера → Settings → Variables and Secrets → *Add*:
+   - `SESSION_SECRET` — случайная строка (например, 32+ символов). Смена разлогинивает все устройства.
+   - `LEGACY_LOGIN` — логин, который при регистрации получит старые данные (необязательно).
+7. Откройте адрес воркера (`https://home-meters.<ваш-аккаунт>.workers.dev`), создайте аккаунт и войдите.
 
 ### Вариант B — из терминала
 
 ```bash
 npm install
 npx wrangler login
-npx wrangler kv namespace create STATE     # вставить id в wrangler.toml
-npx wrangler secret put APP_PASSWORD       # ввести пароль
+npx wrangler d1 create home-meters         # вставить database_id в wrangler.toml
+npx wrangler d1 migrations apply home-meters --remote
+npx wrangler secret put SESSION_SECRET     # случайная строка
+npx wrangler secret put LEGACY_LOGIN       # необязательно: кто получит старые данные
 npx wrangler deploy
 ```
 
@@ -36,17 +45,19 @@ npx wrangler deploy
 
 ## Данные
 
-- Хранятся в KV под ключом `state`: `{rev, updatedAt, data}`.
-- Каждый день дополнительно пишется резервная копия `backup:YYYY-MM-DD` (живёт 90 дней).
+- Хранятся в D1: таблица `state` — по строке на пользователя `{rev, updatedAt, data}`.
+- Каждый день дополнительно пишется резервная копия в таблицу `backups` (живёт 90 дней).
 - При первом входе на сервере пусто — приложение покажет начальные данные (уже внесённые
-  показания электричества), первое сохранение запишет их в KV.
+  показания электричества), первое сохранение запишет их в D1.
 - Если сохранить с двух устройств одновременно, второе получит 409 и перезагрузит свежие данные —
   ничего не затрётся молча.
 
 ## Вход
 
-- Вход по паролю (секрет `APP_PASSWORD`). После входа браузер получает защищённую cookie на 90 дней —
-  пароль на этом устройстве больше не спрашивается. Кнопка «Выйти» — справа вверху.
-- Неверный пароль отвечает с задержкой в 1 секунду, чтобы затруднить подбор.
-- Смена `APP_PASSWORD` разлогинивает все устройства.
-- Если секрет не задан, данные недоступны никому.
+- Аккаунты: логин + пароль, регистрация открыта. После входа браузер получает защищённую cookie
+  на 90 дней (и приложение хранит bearer-токен) — пароль на этом устройстве больше не спрашивается.
+  Кнопка «Выйти» — справа вверху.
+- Неверный вход отвечает с задержкой в 1 секунду, чтобы затруднить подбор.
+- Пароли хранятся как PBKDF2-хэши с индивидуальной солью.
+- Смена `SESSION_SECRET` разлогинивает все устройства.
+- Если `SESSION_SECRET` не задан, данные недоступны никому.
