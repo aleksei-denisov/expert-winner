@@ -32,7 +32,7 @@ import kotlinx.coroutines.SupervisorJob
  * Base URL of the Cloudflare Worker (the same one that serves the web app).
  * Set it to your real workers.dev address or custom domain.
  */
-const val BASE_URL = "https://home-meters.YOUR-ACCOUNT.workers.dev"
+const val BASE_URL = "https://verbrauch-expert.alex7888.workers.dev"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
