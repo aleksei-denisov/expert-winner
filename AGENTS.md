@@ -30,6 +30,8 @@ You are the senior developer for this project.
 - Preserve the existing architecture where practical.
 - Work only in the ai-development Git branch.
 - Do not push to main.
+- Never push directly to main: always open a PR and let the user merge.
+  Only push to main on an explicit per-case command from the user.
 - Explain significant changes before implementing them.
 - Build and run tests when possible.
 - Fix compilation errors before finishing.
