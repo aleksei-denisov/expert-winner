@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -13,6 +15,16 @@ kotlin {
     }
 }
 
+// Stable signing: if mobile/signing.properties exists (local, git-ignored; CI writes it
+// from secrets), debug and release builds are signed with the same key, so each new build
+// installs over the previous one. Without it, debug falls back to the per-machine key.
+val signingProps = Properties().apply {
+    val f = rootProject.file("signing.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val hasStableKey = signingProps.getProperty("storeFile") != null &&
+    file(signingProps.getProperty("storeFile")).exists()
+
 android {
     namespace = "app.homemeters.android"
     compileSdk = 35
@@ -25,9 +37,24 @@ android {
         versionName = "1.0.0"
     }
 
+    signingConfigs {
+        if (hasStableKey) {
+            create("homeMeters") {
+                storeFile = file(signingProps.getProperty("storeFile"))
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (hasStableKey) signingConfig = signingConfigs.getByName("homeMeters")
+        }
         release {
             isMinifyEnabled = false
+            if (hasStableKey) signingConfig = signingConfigs.getByName("homeMeters")
         }
     }
 

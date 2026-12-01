@@ -33,6 +33,24 @@ jobs:
       - name: Shared module tests (calculation parity with the web app)
         run: ./gradlew :shared:jvmTest --stacktrace
 
+      # Same signing key as on the developer's Mac, so installs update in place.
+      # Needs repo secrets: ANDROID_KEYSTORE_BASE64 (base64 of home-meters.jks),
+      # ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS. Skipped while they are unset.
+      - name: Restore stable signing key
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/home-meters.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/home-meters.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$STORE_PASSWORD"
+          } > signing.properties
+
       - name: Build debug APK
         run: ./gradlew :androidApp:assembleDebug --stacktrace
 
