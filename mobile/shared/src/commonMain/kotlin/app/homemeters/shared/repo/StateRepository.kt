@@ -204,7 +204,7 @@ class StateRepository(
 
     private suspend fun push(mutate: ((HomeState) -> HomeState)? = null): PushResult {
         val data = stateToJson(state)
-        return when (val r = api.putState(token, rev, data)) {
+        return when (val r = api.putState(token, rev, data, schemaVersion())) {
             is PutResult.Ok -> {
                 rev = r.rev
                 clearPending()
@@ -219,7 +219,7 @@ class StateRepository(
                         state = decodeState(g.data)
                         if (mutate != null) {
                             state = mutate(state)
-                            return when (val r2 = api.putState(token, rev, stateToJson(state))) {
+                            return when (val r2 = api.putState(token, rev, stateToJson(state), schemaVersion())) {
                                 is PutResult.Ok -> {
                                     rev = r2.rev
                                     clearPending()
@@ -230,6 +230,7 @@ class StateRepository(
                                     loadFresh()
                                     PushResult.ConflictStale
                                 }
+                                is PutResult.UpgradeRequired -> PushResult.Error(OUTDATED_MSG)
                                 is PutResult.Unauthorized -> PushResult.Unauthorized
                                 else -> PushResult.Offline
                             }
@@ -240,14 +241,14 @@ class StateRepository(
                     else -> PushResult.Offline
                 }
             }
+            is PutResult.UpgradeRequired -> PushResult.Error(OUTDATED_MSG)
             is PutResult.Unauthorized -> PushResult.Unauthorized
             is PutResult.Error -> when {
                 r.status in 500..599 || r.status == 0 -> {
                     keepPending()
                     PushResult.Offline
                 }
-                r.status == 426 -> PushResult.Error(OUTDATED_MSG)
-                else -> PushResult.Error(r.body)
+                                else -> PushResult.Error(r.body)
             }
         }
     }
@@ -259,6 +260,9 @@ class StateRepository(
             state = decodeState(g.data)
         }
     }
+
+    /** The format this client writes: 3 once the heating format is switched on, else 2. */
+    private fun schemaVersion(): Int = if (heatingV3Enabled) 3 else 2
 
     private fun stateToJson(s: HomeState): JsonObject = s.toWire(heatingV3Enabled)
 
