@@ -247,6 +247,19 @@ Gas and district heating vectors are taken from `meterCalc` output once the unit
 
 ## 8. Web app update (for later, by hand)
 
+### Web slice 1 as built (sync and migration)
+
+- `HEATING_V3` (in `public/index.html`) is **false**. While false the web writes v2 and sends `X-State-Schema: 2`
+  on every request, so behaviour is unchanged.
+- `migrateHeating(S, enabled)` runs inside `norm()`. Read side: a v3 document from Android takes its oil tank
+  data from `heating.sources` (the same rule as `HeatingMigration.kt`). Write side (only when `HEATING_V3` is on):
+  builds the oil source from `oil`, sets `v = 3`, and keeps the `oil` mirror as Android does.
+- `syncHeating(S)` copies the oil screen's edits into the oil source before each save (no-op while the flag is off).
+- A 409 `upgrade_required` answer is shown as "update the page" and is never retried or merged.
+- Tests: `node tools/test_web_migration.mjs` (8 cases, same rules as the Android migration).
+- Not yet: the heating view, the source switch, the delivery and units engines, onboarding and settings (slices 2 and 3).
+
+
 All in `public/index.html`.
 
 **State and sync**
