@@ -11,6 +11,7 @@
 //   GET  /api/state                           -> 200 {rev,updatedAt,data} | 404 | 401
 //   PUT  /api/state     body {rev,data}       -> 200 {rev,updatedAt}
 //                       409 if rev does not match the stored one (edited on another device)
+//                       426 if the body's format version `v` is older than the stored one
 //
 // Token format: "<uid>.<expiresMs>.<hmac(uid:expiresMs)>" signed with the
 // SESSION_SECRET secret. Changing SESSION_SECRET logs out every device.
@@ -159,6 +160,16 @@ async function getState(env, uid) {
   return row ? json({ rev: row.rev, updatedAt: row.updated_at, data: JSON.parse(row.data) }) : json({ error: "empty" }, 404);
 }
 
+// Format version of a stored state document; documents without `v` are version 2.
+function stateVersion(text) {
+  try {
+    const v = JSON.parse(text).v;
+    return Number.isInteger(v) ? v : 2;
+  } catch {
+    return 2;
+  }
+}
+
 async function putState(request, env, uid) {
   const text = await request.text();
   if (text.length > MAX_BYTES) return json({ error: "too large" }, 413);
@@ -167,8 +178,13 @@ async function putState(request, env, uid) {
   if (!body || typeof body.data !== "object" || body.data === null || !Number.isInteger(body.rev))
     return json({ error: "expected {rev:int, data:object}" }, 400);
 
-  const current = await env.DB.prepare("SELECT rev FROM state WHERE user_id = ?").bind(uid).first();
+  const current = await env.DB.prepare("SELECT rev, data FROM state WHERE user_id = ?").bind(uid).first();
   const currentRev = current ? current.rev : 0;
+  // An app that knows an older state format must not overwrite a newer one: it would silently
+  // drop the fields it does not know. Refuse with 426 (Upgrade Required) before anything else.
+  const storedV = current ? stateVersion(current.data) : 0;
+  const incomingV = Number.isInteger(body.data.v) ? body.data.v : 2;
+  if (incomingV < storedV) return json({ error: "outdated app", storedV }, 426);
   if (body.rev !== currentRev) return json({ error: "conflict", rev: currentRev }, 409);
 
   const next = { rev: currentRev + 1, updatedAt: new Date().toISOString(), data: body.data };
