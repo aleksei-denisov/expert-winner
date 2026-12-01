@@ -35,6 +35,17 @@ section[data-type].on{display:block}
 .hero .sub{font:500 16px/1.4 var(--text);margin:10px 0 0}
 .figure{font:500 30px/1.1 var(--display);margin:0}
 .figure small{font:600 16px var(--text);margin-left:4px}
+.gas .gas-odo{display:inline-flex;align-items:center;gap:6px;margin:22px 0 0;padding:12px 14px;border-radius:14px;background:#000;box-shadow:0 14px 28px -14px rgba(11,34,51,.55)}
+.gas .gas-odo span{display:grid;place-items:center;width:52px;height:76px;border-radius:6px;font:600 46px/1 var(--display);color:#fff;background:linear-gradient(#1F2326 0 47%,#000 47% 53%,#1F2326 53%)}
+.gas .gas-odo span.dec{background:linear-gradient(var(--c) 0 47%,#0B2233 47% 53%,var(--c) 53%);color:var(--on)}
+.gas .gas-odo .sep{font:600 46px/1 var(--display);color:#fff;width:12px;text-align:center}
+.gas .unit{font:600 17px var(--text);color:#0B2233;margin:12px 0 0}
+.gas .note-on{font:500 15px/1.4 var(--text);color:#0B2233;margin:6px 0 0}
+.gas .cap{font:600 15px var(--text);color:#0B2233;margin:0 0 12px}
+section.gas ::selection{background:var(--c);color:var(--on)}
+@keyframes roll{from{transform:translateY(60%);opacity:0}to{transform:none;opacity:1}}
+.gas.on .gas-odo span{animation:roll .8s cubic-bezier(.25,1,.5,1) both;animation-delay:calc(var(--i) * 90ms)}
+@media (prefers-reduced-motion:reduce){.gas.on .gas-odo span{animation:none}}
 .appliance{display:block;width:100%;height:auto;margin:20px 0 4px}
 .stage{padding:20px}
 .plate{background:var(--plate);border-radius:6px;padding:16px 18px;margin:16px 0}
@@ -90,43 +101,17 @@ th{font:600 13px var(--text);color:var(--plate-mute);border-bottom:2px solid #00
 <section data-type="gas" aria-label="Газ" class="gas">
   <header class="hero">
     <h1>Газ</h1>
-    <p class="sub">Счётчик и вентили на вводе. Пример: 100 м³ = 1 050 кВт·ч.</p>
-    <svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Газовая труба с тремя вентилями и счётчиком">
-      <!-- pipe -->
-      <rect x="10" y="78" width="340" height="16" rx="8" fill="#0B2233"/>
-      <path class="flow" d="M18 86 H342" stroke="#7EC8F0" stroke-width="4" stroke-dasharray="6 18" stroke-linecap="round" fill="none"/>
-      <!-- valve 1: main valve on the inlet -->
-      <g transform="translate(60 0)">
-        <rect x="-6" y="88" width="12" height="60" fill="#0B2233"/>
-        <g class="valve-wheel"><circle cx="0" cy="48" r="20" fill="none" stroke="#0B2233" stroke-width="5"/>
-        <path d="M0 22 V74" stroke="#0B2233" stroke-width="6" stroke-linecap="round"/></g>
-      </g>
-      <!-- meter housing -->
-      <g transform="translate(180 0)">
-        <rect x="-38" y="56" width="76" height="60" rx="8" fill="#0B2233"/>
-        <rect x="-28" y="66" width="56" height="20" rx="4" fill="#7EC8F0"/>
-        <text x="0" y="81" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="13" fill="#0B2233">01243</text>
-        <text x="0" y="106" text-anchor="middle" font-family="Golos Text" font-size="11" fill="#7EC8F0">m³</text>
-      </g>
-      <!-- valve 2: shut-off before the boiler -->
-      <g transform="translate(300 0)">
-        <rect x="-6" y="88" width="12" height="60" fill="#0B2233"/>
-        <g class="valve-wheel"><circle cx="0" cy="48" r="20" fill="none" stroke="#0B2233" stroke-width="5"/>
-        <path d="M0 22 V74" stroke="#0B2233" stroke-width="6" stroke-linecap="round"/></g>
-      </g>
-      <text x="60" y="164" text-anchor="middle" font-family="Golos Text" font-size="13" font-weight="600" fill="#0B2233">Ввод</text>
-      <text x="180" y="164" text-anchor="middle" font-family="Golos Text" font-size="13" font-weight="600" fill="#0B2233">Счётчик</text>
-      <text x="300" y="164" text-anchor="middle" font-family="Golos Text" font-size="13" font-weight="600" fill="#0B2233">Котёл</text>
-    </svg>
+    <p class="sub">Счётчик на вводе. Пример: 100 м³ = 1 050 кВт·ч.</p>
+    <div class="odo gas-odo" role="img" aria-label="Показание счётчика: 1 243,7 м³">
+      <span style="--i:0" aria-hidden="true">1</span><span style="--i:1" aria-hidden="true">2</span><span style="--i:2" aria-hidden="true">4</span><span style="--i:3" aria-hidden="true">3</span><b class="sep" aria-hidden="true">,</b><span class="dec" style="--i:4" aria-hidden="true">7</span>
+    </div>
+    <p class="unit">кубометров газа</p>
+    <p class="note-on">Показание 23 ноября · +96,4 м³ за 22 дня</p>
   </header>
-  <div class="stage">
-    <p class="figure">1 243,7 <small>м³</small></p>
-    <p class="note" style="color:#0B2233">Показание 23 ноября · +96,4 м³ за 22 дня</p>
-  </div>
   <div class="tp" aria-label="Итоги"><div class="tp-row"><span class="l">За год выйдет<small>по норме отопления</small></span><span class="v">11 460 <small>кВт·ч</small></span></div>
     <div class="tp-row"><span class="l">Газ в месяц<small>примерно</small></span><span class="v">96 €</span></div>
     <div class="tp-row"><span class="l">Цена за кВт·ч<small>из счёта, брутто</small></span><span class="v">0,11 €</span></div></div>
-  <div class="stage"><div class="bars" role="img" aria-label="Расход газа по месяцам"><div style="height:92%"></div><div style="height:100%"></div><div style="height:78%"></div><div style="height:52%"></div><div style="height:30%"></div><div style="height:24%"></div><div class="fc" style="height:58%"></div></div>
+  <div class="stage"><p class="cap">Расход по месяцам, м³</p><div class="bars" role="img" aria-label="Расход газа по месяцам"><div style="height:92%"></div><div style="height:100%"></div><div style="height:78%"></div><div style="height:52%"></div><div style="height:30%"></div><div style="height:24%"></div><div class="fc" style="height:58%"></div></div>
     <div class="bars-l"><span>Июн</span><span>Июл</span><span>Авг</span><span>Сен</span><span>Окт</span><span>Ноя</span><span>Дек*</span></div>
     <p class="note">* прогноз по последнему темпу.</p></div>
   <div class="stage"><section class="plate"><h2>Показания</h2><table><thead><tr><th>Дата</th><th>м³</th><th>кВт·ч</th></tr></thead><tbody>
