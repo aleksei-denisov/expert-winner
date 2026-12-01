@@ -160,18 +160,18 @@ fun PaymentsScreen(section: Section, model: AppModel, dark: Boolean) {
                     )
                     Spacer(Modifier.height(8.dp))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FormField(
-                        label = "Дата", value = pDate, onValueChange = { pDate = it },
-                        dark = dark, placeholder = "ГГГГ-ММ-ДД", modifier = Modifier.weight(1f),
-                    )
-                    FormField(
-                        label = "Сумма, €", value = pEur, onValueChange = { pEur = it },
-                        dark = dark, decimal = true,
-                        placeholder = if (acc.monthly > 0) trimNumStatic(acc.monthly) else null,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                BigNumberField(
+                    value = pEur,
+                    onValueChange = { pEur = it },
+                    unit = "€",
+                    dark = dark,
+                    placeholder = if (acc.monthly > 0) trimNumStatic(acc.monthly) else null,
+                )
+                Spacer(Modifier.height(12.dp))
+                FormField(
+                    label = "Дата", value = pDate, onValueChange = { pDate = it },
+                    dark = dark, placeholder = "ГГГГ-ММ-ДД", modifier = Modifier.fillMaxWidth(),
+                )
                 Spacer(Modifier.height(12.dp))
                 FormField(
                     label = "Комментарий", value = pNote, onValueChange = { pNote = it },

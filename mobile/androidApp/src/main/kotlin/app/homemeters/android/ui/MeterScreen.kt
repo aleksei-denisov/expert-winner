@@ -464,7 +464,7 @@ private fun androidx.compose.foundation.layout.RowScope.DigitCell(d: String, red
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(d, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        Text(d, color = Color.White, fontFamily = Unbounded, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

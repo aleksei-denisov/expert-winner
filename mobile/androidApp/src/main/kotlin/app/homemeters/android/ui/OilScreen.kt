@@ -125,24 +125,27 @@ fun OilScreen(model: AppModel, dark: Boolean) {
             }
             Spacer(Modifier.height(16.dp))
             Plate(dark = dark, title = "Замер щупом") {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FormField(
-                        label = "Дата замера", value = mDate, onValueChange = { mDate = it },
-                        dark = dark, placeholder = "ГГГГ-ММ-ДД", modifier = Modifier.weight(1f),
-                    )
-                    FormField(
-                        label = "Щуп, см", value = mCm, onValueChange = {
-                            mCm = it
-                            val v = parseNum(it)
-                            mHint = if (v != null && oil.heightCm > 0) {
-                                "Это примерно ${fmt(v / oil.heightCm * oil.tankL)} л."
-                            } else {
-                                "Введите сантиметры — здесь появится объём в литрах."
-                            }
-                        },
-                        dark = dark, decimal = true, hint = mHint, modifier = Modifier.weight(1f),
-                    )
-                }
+                BigNumberField(
+                    value = mCm,
+                    onValueChange = {
+                        mCm = it
+                        val v = parseNum(it)
+                        mHint = if (v != null && oil.heightCm > 0) {
+                            "Это примерно ${fmt(v / oil.heightCm * oil.tankL)} л."
+                        } else {
+                            "Введите сантиметры — здесь появится объём в литрах."
+                        }
+                    },
+                    unit = "см",
+                    dark = dark,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(mHint, color = if (dark) C.dPlateMute else C.plateMute, fontSize = 14.sp, lineHeight = 19.sp)
+                Spacer(Modifier.height(12.dp))
+                FormField(
+                    label = "Дата замера", value = mDate, onValueChange = { mDate = it },
+                    dark = dark, placeholder = "ГГГГ-ММ-ДД", modifier = Modifier.fillMaxWidth(),
+                )
                 if (mErr != null) {
                     Spacer(Modifier.height(8.dp))
                     Text(mErr!!, color = bad, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -204,16 +207,17 @@ fun OilScreen(model: AppModel, dark: Boolean) {
 
             // fill form
             Plate(dark = dark, title = "Заправка") {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FormField(
-                        label = "Дата", value = fDate, onValueChange = { fDate = it },
-                        dark = dark, placeholder = "ГГГГ-ММ-ДД", modifier = Modifier.weight(1f),
-                    )
-                    FormField(
-                        label = "Литров", value = fLiters, onValueChange = { fLiters = it },
-                        dark = dark, decimal = true, modifier = Modifier.weight(1f),
-                    )
-                }
+                BigNumberField(
+                    value = fLiters,
+                    onValueChange = { fLiters = it },
+                    unit = "л",
+                    dark = dark,
+                )
+                Spacer(Modifier.height(12.dp))
+                FormField(
+                    label = "Дата", value = fDate, onValueChange = { fDate = it },
+                    dark = dark, placeholder = "ГГГГ-ММ-ДД", modifier = Modifier.fillMaxWidth(),
+                )
                 Spacer(Modifier.height(12.dp))
                 FormField(label = "Сумма, €", value = fEur, onValueChange = { fEur = it }, dark = dark, decimal = true)
                 if (fErr != null) {

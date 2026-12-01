@@ -1,5 +1,9 @@
 package app.homemeters.android.ui
 
+import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +26,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -219,6 +226,17 @@ private fun House(avg: Map<Cat, Double>, avgTotal: Double, dark: Boolean, onFloo
     val H = 300f
     val roofInk = if (dark) C.dPlateMute else Color(0xFF26282A)
 
+    // Floors stack up from the foundation on first open. Skipped when the system
+    // animations are turned off (reduced motion).
+    val context = LocalContext.current
+    val reduceMotion = remember {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+    val grow = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!reduceMotion) grow.animateTo(1f, tween(durationMillis = 1100, easing = FastOutSlowInEasing))
+    }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -239,18 +257,22 @@ private fun House(avg: Map<Cat, Double>, avgTotal: Double, dark: Boolean, onFloo
             Text(
                 eur(avgTotal),
                 color = if (dark) Color(0xFF0E0F10) else Color.White,
+                fontFamily = Unbounded,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = 10.dp),
             )
         }
         // floors: top floor first (oil -> rent)
-        parts.forEach { cat ->
+        parts.forEachIndexed { idx, cat ->
             val height = maxOf(52.0, (avg[cat] ?: 0.0) / tot * H)
+            // Bottom floor rises first; each floor above starts a little later.
+            val fromBottom = parts.lastIndex - idx
+            val rise = ((grow.value - fromBottom * 0.12f) / 0.6f).coerceIn(0f, 1f)
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(height.dp)
+                    .height((height * rise).dp)
                     .background(floorColors.getValue(cat))
                     .clickable { onFloor(cat) }
                     .padding(horizontal = 14.dp),

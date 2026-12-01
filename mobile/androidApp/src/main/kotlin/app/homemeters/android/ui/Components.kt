@@ -124,6 +124,7 @@ fun BigNumberField(
         textStyle = TextStyle(
             fontSize = 28.sp,
             lineHeight = 32.sp,
+            fontFamily = Unbounded,
             fontWeight = FontWeight.Medium,
             fontFeatureSettings = "tnum",
         ),

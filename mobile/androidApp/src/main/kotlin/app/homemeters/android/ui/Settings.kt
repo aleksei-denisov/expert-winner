@@ -115,6 +115,7 @@ fun SettingsScreen(model: AppModel, dark: Boolean) {
             Text(
                 "Настройки",
                 color = palette.on,
+                fontFamily = Unbounded,
                 fontSize = 30.sp,
                 lineHeight = 33.sp,
                 fontWeight = FontWeight.SemiBold,

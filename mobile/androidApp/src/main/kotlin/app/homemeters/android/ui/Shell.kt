@@ -131,6 +131,7 @@ fun HeroBand(
         Text(
             section.title,
             color = palette.on,
+            fontFamily = Unbounded,
             fontSize = 30.sp,
             lineHeight = 33.sp,
             fontWeight = FontWeight.SemiBold,
