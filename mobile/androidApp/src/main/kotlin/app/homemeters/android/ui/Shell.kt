@@ -41,7 +41,7 @@ fun BottomNav(model: AppModel, dark: Boolean) {
         NavItem(Section.SUM, "Дом", C.dPlateMute),
         NavItem(Section.POWER, "Свет", C.power),
         NavItem(Section.WATER, "Вода", C.water),
-        NavItem(Section.OIL, "Масло", C.oil),
+        NavItem(Section.OIL, "Отопление", C.oil),
         NavItem(Section.RENT, "Платежи", C.rent),
     )
     val active = if (model.section == Section.NK) Section.RENT else model.section
@@ -133,6 +133,7 @@ fun HeroBand(
     section: Section,
     dark: Boolean,
     subtitle: String? = null,
+    title: String? = null,
     content: @Composable () -> Unit = {},
 ) {
     val palette = sectionPalette(section, dark)
@@ -148,7 +149,7 @@ fun HeroBand(
             ),
     ) {
         Text(
-            section.title,
+            title ?: section.title,
             color = palette.on,
             fontFamily = Unbounded,
             fontSize = 30.sp,

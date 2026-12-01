@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.homemeters.android.ui.HeatingType
 import app.homemeters.android.ui.ThemeMode
 import app.homemeters.android.ui.fmt
 import app.homemeters.shared.calc.Dates
@@ -42,6 +43,14 @@ class AppModel(
     var themeMode by mutableStateOf(ThemeMode.byId(prefs.getString(PREF_THEME, null)))
         private set
 
+    /**
+     * Heating types chosen on this device (docs/heating-plan.md, phase 2). Null = not chosen yet,
+     * which shows onboarding. Kept on the device, not in the account data, so it survives the
+     * v2 format that is still written. The demo keeps its own copy in memory.
+     */
+    var heatingTypes by mutableStateOf<List<HeatingType>?>(readHeatingChoice())
+        private set
+
     /** Settings replace the section screens while open (bottom bar hidden). */
     var showSettings by mutableStateOf(false)
         private set
@@ -59,6 +68,7 @@ class AppModel(
     fun enterDemo() {
         demo = true
         repo.loadLocal(DemoData.state())
+        heatingTypes = listOf(HeatingType.OIL)
         loggedIn = true
         loading = false
         section = app.homemeters.android.ui.Section.SUM
@@ -68,6 +78,7 @@ class AppModel(
     private fun exitDemo() {
         demo = false
         repo.clearLocal()
+        heatingTypes = readHeatingChoice()
         loggedIn = false
         showSettings = false
         section = app.homemeters.android.ui.Section.SUM
@@ -79,6 +90,20 @@ class AppModel(
      * visit of an app session and again whenever the figures change (see SummaryScreen).
      */
     var houseKey: Any? = null
+
+    /** Saves the heating choice. In the demo it only changes the copy in memory. */
+    fun chooseHeating(types: List<HeatingType>) {
+        heatingTypes = types
+        if (!demo) prefs.edit { putString(PREF_HEATING, types.joinToString(",") { it.id }) }
+    }
+
+    private fun forgetHeatingChoice() {
+        heatingTypes = null
+        prefs.edit { remove(PREF_HEATING) }
+    }
+
+    private fun readHeatingChoice(): List<HeatingType>? =
+        prefs.getString(PREF_HEATING, null)?.split(',')?.mapNotNull { HeatingType.byId(it) }
 
     fun openSettings() {
         showSettings = true
@@ -128,6 +153,10 @@ class AppModel(
                 is LoadResult.Empty -> setStatus(r.message, "")
                 is LoadResult.Fresh -> clearStatus()
             }
+            // Existing oil users are not asked: an account with oil data already heats with oil.
+            if (!demo && heatingTypes == null && repo.state.oil.entries.isNotEmpty()) {
+                chooseHeating(listOf(HeatingType.OIL))
+            }
             loading = false
             dataVersion++
         }
@@ -167,6 +196,7 @@ class AppModel(
             }
             repo.logout()
             loggedIn = false
+            forgetHeatingChoice()
             showSettings = false
             section = app.homemeters.android.ui.Section.SUM
             clearStatus()
@@ -460,6 +490,7 @@ class AppModel(
 }
 
 private const val PREF_THEME = "theme_mode"
+private const val PREF_HEATING = "heating_types"
 
 /** Result of the add-reading validation (spike warnings need a second tap, like the web). */
 sealed interface AddReadingResult {
