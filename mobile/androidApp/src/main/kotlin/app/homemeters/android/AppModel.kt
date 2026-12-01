@@ -1,9 +1,12 @@
 package app.homemeters.android
 
+import android.content.SharedPreferences
+import androidx.core.content.edit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.homemeters.android.ui.ThemeMode
 import app.homemeters.android.ui.fmt
 import app.homemeters.shared.calc.Dates
 import app.homemeters.shared.calc.meterCalc
@@ -23,6 +26,7 @@ import kotlin.math.roundToInt
 /** App state holder: wires the shared repository to Compose UI state. */
 class AppModel(
     val repo: StateRepository,
+    private val prefs: SharedPreferences,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
 ) {
     var loggedIn by mutableStateOf(repo.isLoggedIn())
@@ -33,6 +37,27 @@ class AppModel(
         private set
     var dataVersion by mutableIntStateOf(0)
         private set
+
+    /** Appearance choice, persisted on the device. */
+    var themeMode by mutableStateOf(ThemeMode.byId(prefs.getString(PREF_THEME, null)))
+        private set
+
+    /** Settings replace the section screens while open (bottom bar hidden). */
+    var showSettings by mutableStateOf(false)
+        private set
+
+    fun selectTheme(mode: ThemeMode) {
+        themeMode = mode
+        prefs.edit { putString(PREF_THEME, mode.id) }
+    }
+
+    fun openSettings() {
+        showSettings = true
+    }
+
+    fun closeSettings() {
+        showSettings = false
+    }
 
     data class Status(val text: String = "", val kind: String = "", val actionLabel: String? = null)
 
@@ -96,6 +121,7 @@ class AppModel(
         scope.launch {
             repo.logout()
             loggedIn = false
+            showSettings = false
             section = app.homemeters.android.ui.Section.SUM
             clearStatus()
         }
@@ -381,6 +407,8 @@ class AppModel(
         else -> "Сервер сейчас не отвечает. Попробуйте через минуту."
     }
 }
+
+private const val PREF_THEME = "theme_mode"
 
 /** Result of the add-reading validation (spike warnings need a second tap, like the web). */
 sealed interface AddReadingResult {
