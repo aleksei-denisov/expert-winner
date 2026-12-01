@@ -566,8 +566,16 @@ async function tankExport(t,act){
   if(err){$('#'+err.id).textContent=err.msg;err.box.focus();return}
   const csv=tankCsv(t);
   if(act==='copy'){try{await navigator.clipboard.writeText(csv);st.textContent='Таблица скопирована.'}catch(e){st.textContent='Не удалось скопировать: нажмите «Скачать CSV».'}return}
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download=`${t==='oil'?'bak':'silos'}-tablica.csv`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-  st.textContent=`Скачано: ${csv.split('\n').length-1} строк.`;
+  const fname=`${t==='oil'?'bak':'silos'}-tablica.csv`,rows=csv.split('\n').length-1;
+  // inside a published Claude page the viewer saves through the platform; elsewhere a normal download link works
+  let dl=null;try{dl=window.claude?.use?await window.claude.use('downloads'):null}catch(e){}
+  if(dl){
+    try{await dl.save({filename:fname,data:'\ufeff'+csv});st.textContent=`Файл готов: ${rows} строк.`}
+    catch(e){st.textContent=e&&e.code==='declined'?'Сохранение отменено.':e&&e.code==='host_unavailable'?'Здесь файл не сохранить: нажмите «Копировать» или откройте страницу в браузере.':'Не удалось сохранить файл: нажмите «Копировать».'}
+    return;
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download=fname;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  st.textContent=`Скачано: ${rows} строк.`;
 }
 function tankSave(t){
   const S=SCREENS[t],r=S.root,st=S.st,form=$('.tank',r);
