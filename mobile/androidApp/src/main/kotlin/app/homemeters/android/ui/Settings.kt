@@ -145,6 +145,21 @@ fun SettingsScreen(model: AppModel, dark: Boolean) {
                 )
             }
 
+            Plate(dark = dark, title = "Отопление") {
+                Text(
+                    if (model.demo) {
+                        "Демо-аккаунт: выберите тип, чтобы посмотреть экран. Здесь ничего не сохраняется."
+                    } else {
+                        "Чем вы отапливаете. Выбор сохраняется на этом телефоне."
+                    },
+                    color = mute,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+                HeatingPicker(selected = model.heatingTypes.orEmpty(), dark = dark) { model.chooseHeating(it) }
+            }
+
             Plate(dark = dark, title = "Аккаунт") {
                 Text(
                     "Выход завершит сеанс на этом телефоне.",

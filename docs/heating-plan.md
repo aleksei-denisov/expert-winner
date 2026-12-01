@@ -1,6 +1,6 @@
 # Heating: plan for supporting more than oil
 
-Status: **heating not implemented; the server guard (section 3) is in `src/index.js`.** Written to be used for the Android work and, later, for updating the
+Status: **phases 1–3 implemented (Android and shared code), oil unchanged. Phases 4–6 not started.** The server guard is the version merged from PR #3 in `src/index.js` (section 3), not the earlier one. Written to be used for the Android work and, later, for updating the
 web app by hand. Region: Germany (Brennwert, Abschlag, Nebenkosten, Heizkostenverteiler).
 
 ## 1. Decisions taken
@@ -74,6 +74,50 @@ from the yearly Abrechnung, `unitPrice` (€ per unit; derived from the latest s
   user has not chosen a heating type yet (onboarding is shown).
 - The `oil` field is not written any more in v3.
 - The Android app and the web app must both read v2 and v3 and write v3.
+
+### Phase 1 as built
+
+- Shared model: `Heating` and `HeatingSource` (tank engine only); `HomeState.heating`.
+- `HeatingMigration.kt`: `upgraded()` (v3 oil source wins over a stale `oil` field), `toWire(heatingV3)`.
+- `StateRepository(heatingV3Enabled = false)`: off means the v2 format is written exactly as before.
+- **Deviation from section 3:** a v3 document still carries the `oil` field next to `heating`, so the web app
+  keeps working on v3 documents. `oil` is dropped only once the web app reads `heating`.
+- Server: the guard merged from PR #3 (`src/index.js`, with `migrations/0002_snapshots.sql`) refuses writes that
+  would downgrade the state, answering **409 `upgrade_required`**, and keeps a snapshot before upgrading. It replaces
+  the earlier 426 guard. The app sends `X-State-Schema` with every save (3 once `heatingV3Enabled` is on, else 2) and reads
+  `upgrade_required` as "update the app" (it does not overwrite). Both are needed before `heatingV3Enabled` is switched on.
+- Tests: `HeatingMigrationTest` (8 cases) and the existing `CalcParityTest` (3 cases) pass.
+
+### Phase 2 as built
+
+- Onboarding (`OnboardingScreen`): "Чем вы отапливаете?", multi-select, or skip. Shown once per device when the
+  account has no heating choice and no oil data. Existing oil users are not asked.
+- Choice storage: **on the device** (`heating_types` in preferences), not in the account data. Reason: while the
+  v2 format is written, an account-level choice would be dropped on the next save. It moves into the account when
+  `heatingV3Enabled` is switched on (phase 6).
+- Settings > Отопление: the same picker, changes apply at once. In the demo the choice lasts for the session only.
+- Tab "Масло" is now "Отопление". With oil chosen it shows the oil screen. Without oil it shows
+  `HeatingPlaceholder`, which says the measuring screen comes later and keeps the choice.
+- Logging out forgets the device's choice (the next user is asked again).
+- Types: oil (ready); gas, pellets, heat pump, district heating, allocators, other (picked, "учёт скоро").
+- The sources list in the data model (phase 1) is still not written from the choice; that comes with phase 3.
+
+### Phase 3 as built
+
+- Calculations (`shared/calc/HeatingCalc.kt`): meter engine via `meterCalc` plus `energyKwh`; `jaz`;
+  `deliveryCalc` (without checks: burned = earlier delivery; with checks: stock balance between checks);
+  `unitsCalc` with `unitPriceFrom` (latest statement, € ÷ units). The € per kg of pellets is the price of the
+  fuel actually burned.
+- Test vectors pinned in `HeatingCalcTest` (units 306.00 € at 3.913/day; pellets 361 days, 8.31 kg/day, 0.26 €/kg;
+  JAZ 3.8; gas 100 m³ → 1050 kWh; stock-check case 2800 kg in 31 days).
+- Screens (`ui/HeatingSources.kt`), each with its own colour set and visual: gas (pressure dial), district
+  heating (flowing pipe), heat pump (JAZ ring, plus optional heat-meter readings), pellets (silo, deliveries,
+  stock checks), allocators (radiator fins, yearly statement), other (odometer).
+- The Отопление tab is `HeatingRouter`: one chosen type shows its screen; several show a chip row to switch.
+- Demo account carries sample data for every type.
+- Real accounts: new-source entries are **disabled** until `heatingV3Enabled` is on (the screen says so). They are
+  not written in the v2 format, so nothing is saved silently and then lost.
+- Not yet: per-radiator allocator readings (v1 sums all radiators), wood/coal/LPG/direct electric screens.
 
 ### Server and rollout safety
 

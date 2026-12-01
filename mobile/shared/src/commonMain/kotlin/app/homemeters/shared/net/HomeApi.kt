@@ -80,11 +80,16 @@ class HomeApi(
         }
     }
 
-    suspend fun putState(token: String?, rev: Int, data: JsonObject): PutResult {
+    /**
+     * [schema] is the highest state version this client can write without losing fields
+     * (sent as X-State-Schema; the worker refuses a write that would downgrade the state).
+     */
+    suspend fun putState(token: String?, rev: Int, data: JsonObject, schema: Int = 2): PutResult {
         val r = try {
             client.put(baseUrl + "/api/state") {
                 auth(token)
                 headers[HttpHeaders.ContentType] = "application/json"
+                headers["X-State-Schema"] = schema.toString()
                 setBody(buildJsonObject {
                     put("rev", rev)
                     put("data", data)
@@ -99,9 +104,14 @@ class HomeApi(
                 val o = json.parseToJsonElement(text).jsonObject
                 PutResult.Ok(o.getValue("rev").jsonPrimitive.int, o.getValue("updatedAt").jsonPrimitive.content)
             }
-            409 -> PutResult.Conflict(
-                json.parseToJsonElement(text).jsonObject["rev"]?.jsonPrimitive?.int ?: 0,
-            )
+            409 -> {
+                val o = json.parseToJsonElement(text).jsonObject
+                if (o["error"]?.jsonPrimitive?.content == "upgrade_required") {
+                    PutResult.UpgradeRequired(o["v"]?.jsonPrimitive?.int ?: 0)
+                } else {
+                    PutResult.Conflict(o["rev"]?.jsonPrimitive?.int ?: 0)
+                }
+            }
             401 -> PutResult.Unauthorized
             else -> PutResult.Error(r.status.value, text)
         }
@@ -127,6 +137,8 @@ sealed interface StateResult {
 sealed interface PutResult {
     data class Ok(val rev: Int, val updatedAt: String) : PutResult
     data class Conflict(val serverRev: Int) : PutResult
+    /** The server holds a newer state format than this app can write. Nothing was saved. */
+    data class UpgradeRequired(val storedVersion: Int) : PutResult
     data object Unauthorized : PutResult
     data class Error(val status: Int, val body: String) : PutResult
 }

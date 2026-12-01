@@ -1,6 +1,8 @@
 package app.homemeters.shared.repo
 
 import app.homemeters.shared.model.HomeJson
+import app.homemeters.shared.model.decodeHomeState
+import app.homemeters.shared.model.toWire
 import app.homemeters.shared.model.HomeState
 import app.homemeters.shared.net.AuthResult
 import app.homemeters.shared.net.HomeApi
@@ -29,6 +31,11 @@ private const val KEY_PENDING = "home_pending"
 class StateRepository(
     private val api: HomeApi,
     private val storage: Settings,
+    /**
+     * Write state version 3 (with `heating`). Off until the web app reads v3 too:
+     * until then real accounts keep writing the v2 format. See docs/heating-plan.md.
+     */
+    val heatingV3Enabled: Boolean = false,
 ) {
     var token: String?
         get() = storage.getStringOrNull(KEY_TOKEN)
@@ -197,7 +204,7 @@ class StateRepository(
 
     private suspend fun push(mutate: ((HomeState) -> HomeState)? = null): PushResult {
         val data = stateToJson(state)
-        return when (val r = api.putState(token, rev, data)) {
+        return when (val r = api.putState(token, rev, data, schemaVersion())) {
             is PutResult.Ok -> {
                 rev = r.rev
                 clearPending()
@@ -212,7 +219,7 @@ class StateRepository(
                         state = decodeState(g.data)
                         if (mutate != null) {
                             state = mutate(state)
-                            return when (val r2 = api.putState(token, rev, stateToJson(state))) {
+                            return when (val r2 = api.putState(token, rev, stateToJson(state), schemaVersion())) {
                                 is PutResult.Ok -> {
                                     rev = r2.rev
                                     clearPending()
@@ -223,6 +230,7 @@ class StateRepository(
                                     loadFresh()
                                     PushResult.ConflictStale
                                 }
+                                is PutResult.UpgradeRequired -> PushResult.Error(OUTDATED_MSG)
                                 is PutResult.Unauthorized -> PushResult.Unauthorized
                                 else -> PushResult.Offline
                             }
@@ -233,11 +241,15 @@ class StateRepository(
                     else -> PushResult.Offline
                 }
             }
+            is PutResult.UpgradeRequired -> PushResult.Error(OUTDATED_MSG)
             is PutResult.Unauthorized -> PushResult.Unauthorized
-            is PutResult.Error -> if (r.status in 500..599 || r.status == 0) {
-                keepPending()
-                PushResult.Offline
-            } else PushResult.Error(r.body)
+            is PutResult.Error -> when {
+                r.status in 500..599 || r.status == 0 -> {
+                    keepPending()
+                    PushResult.Offline
+                }
+                                else -> PushResult.Error(r.body)
+            }
         }
     }
 
@@ -249,11 +261,12 @@ class StateRepository(
         }
     }
 
-    private fun stateToJson(s: HomeState): JsonObject =
-        HomeJson.encodeToJsonElement(HomeState.serializer(), s).jsonObject
+    /** The format this client writes: 3 once the heating format is switched on, else 2. */
+    private fun schemaVersion(): Int = if (heatingV3Enabled) 3 else 2
 
-    private fun decodeState(text: String): HomeState =
-        HomeJson.decodeFromString(HomeState.serializer(), text)
+    private fun stateToJson(s: HomeState): JsonObject = s.toWire(heatingV3Enabled)
+
+    private fun decodeState(text: String): HomeState = decodeHomeState(text)
 
     private fun cacheState(text: String, rev: Int) {
         storage.putString(KEY_STATE, text)
@@ -291,6 +304,8 @@ class StateRepository(
 
     private companion object {
         const val OFFLINE_MSG = "Нет связи."
+        const val OUTDATED_MSG =
+            "Это приложение старое: на сервере уже данные новой версии. Установите актуальную сборку, чтобы сохранять."
         const val PENDING_STALE_MSG =
             "Записи, внесённые без связи, устарели: данные изменились на другом устройстве. Внесите их ещё раз."
     }
