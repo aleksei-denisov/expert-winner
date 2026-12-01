@@ -19,7 +19,7 @@ id = "09133ec43a6d4c16af62ea865b7292ac"
 
 # D1 database: users, per-user state, daily backups.
 # Apply migrations with:
-#   npx wrangler d1 migrations apply verbrauch-expert --remote
+#   npx wrangler d1 migrations apply home-meters --remote
 [[d1_databases]]
 binding = "DB"
 database_name = "home-meters"
