@@ -35,7 +35,7 @@ class StateRepository(
      * Write state version 3 (with `heating`). Off until the web app reads v3 too:
      * until then real accounts keep writing the v2 format. See docs/heating-plan.md.
      */
-    private val heatingV3Enabled: Boolean = false,
+    val heatingV3Enabled: Boolean = false,
 ) {
     var token: String?
         get() = storage.getStringOrNull(KEY_TOKEN)

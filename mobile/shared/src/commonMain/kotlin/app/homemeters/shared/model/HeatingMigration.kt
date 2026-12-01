@@ -51,7 +51,7 @@ fun HomeState.toWire(heatingV3: Boolean): JsonObject {
     val full = HomeJson.encodeToJsonElement(
         HomeState.serializer(),
         if (heatingV3) {
-            copy(v = STATE_V3, heating = Heating(listOfNotNull(oil.asSourceOrNull())))
+            copy(v = STATE_V3, heating = Heating(listOfNotNull(oil.asSourceOrNull()) + heating.sources.filter { it.type != "oil" }))
         } else {
             copy(v = STATE_V2, heating = Heating())
         },

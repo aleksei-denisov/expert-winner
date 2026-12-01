@@ -117,8 +117,12 @@ data class Heating(
 )
 
 /**
- * One heating source. Phase 1 only uses the `tank` engine (oil); other engines come later.
- * The tank fields mirror [Oil].
+ * One heating source. Engines (docs/heating-plan.md, section 2):
+ *  - `tank` (oil): the tank fields mirror [Oil] and `entries`.
+ *  - `meter` (gas, district heating, other; heat pump electricity): `readings`, tariff fields.
+ *  - `delivery` (pellets): `deliveries`, `checks` (optional stock), `capacity`.
+ *  - `units` (radiator allocators): `readings` (total units), `statements`.
+ * Heat pumps also keep the heat-meter readings in `heat`.
  */
 @Serializable
 data class HeatingSource(
@@ -132,7 +136,30 @@ data class HeatingSource(
     val tankL: Double = 3000.0,
     val heightCm: Double = 150.0,
     val entries: List<OilEntry> = emptyList(),
+    val price: Double = 0.0,
+    val priceUnit: String = "eur",
+    val base: Double = 0.0,
+    val norm: Double = 0.0,
+    val abs: Double = 0.0,
+    val readings: List<Reading> = emptyList(),
+    val heat: List<Reading> = emptyList(),
+    val capacity: Double = 0.0,
+    val deliveries: List<Delivery> = emptyList(),
+    val checks: List<StockCheck> = emptyList(),
+    val statements: List<UnitStatement> = emptyList(),
 )
+
+/** Pellet delivery: amount in kg and what it cost. */
+@Serializable
+data class Delivery(val d: String, val kg: Double, val eur: Double)
+
+/** Pellet stock measured on a date (kg left in the store). */
+@Serializable
+data class StockCheck(val d: String, val kg: Double)
+
+/** Yearly radiator-allocator statement: units billed and the euros for them. */
+@Serializable
+data class UnitStatement(val d: String, val periodFrom: String = "", val periodTo: String = "", val units: Double, val eur: Double)
 
 /** Shared JSON settings: keep parity with what the web app writes. */
 val HomeJson: Json = Json {
