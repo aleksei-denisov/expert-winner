@@ -144,6 +144,19 @@ section[data-type] ::selection{background:var(--c);color:var(--on)}
   .go.ok{animation:none}
 }
 :focus-visible{outline:3px solid #000;outline-offset:2px}
+
+.hint{font:500 13px/1.4 var(--text);color:#3F4549;margin:6px 0 0}
+.seg{border:0;margin:0 0 16px;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.seg legend{font:600 14px var(--text);margin-bottom:8px;padding:0;width:100%}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid #000;border-radius:999px;font:600 15px var(--text);cursor:pointer;background:#fff;transition:background .2s,color .2s}
+.seg input:checked+label{background:var(--c);color:var(--on)}
+.seg input:focus-visible+label{outline:3px solid #000;outline-offset:2px}
+.entry textarea{width:100%;border:2px solid #000;border-radius:8px;padding:12px 14px;font:500 17px/1.5 var(--text);font-variant-numeric:tabular-nums;color:#000;background:#fff;resize:vertical;min-height:120px}
+.entry textarea:focus-visible{outline:3px solid #000;outline-offset:2px}
+.entry textarea::placeholder{color:#5E646D}
+.calc{font:500 15px/1.4 var(--text);margin:0 0 14px}
+.tank .dims{display:grid;grid-template-columns:minmax(0,1fr)}
 </style>
 </head>
 <body>
@@ -232,6 +245,48 @@ function Flip(host,cells,dec,unit){
 }
 
 /* ---------- screen definitions ---------- */
+/* ---------- tank model: shape formula or the plate table (cm -> litres or kg) ---------- */
+const SHAPES={
+  rect:{name:'Прямоугольный',dims:[['l','Длина'],['w','Ширина'],['h','Высота']],H:d=>d.h,vol:(d,h)=>d.l*d.w*h/1000},
+  vcyl:{name:'Цилиндр вертикальный',dims:[['d','Диаметр'],['h','Высота']],H:d=>d.h,vol:(d,h)=>Math.PI*(d.d/2)**2*h/1000},
+  hcyl:{name:'Цилиндр горизонтальный',dims:[['d','Диаметр'],['l','Длина']],H:d=>d.d,
+    vol:(d,h)=>{const r=d.d/2;h=Math.min(Math.max(h,0),d.d);return d.l*(r*r*Math.acos((r-h)/r)-(r-h)*Math.sqrt(Math.max(0,2*r*h-h*h)))/1000}},
+  cone:{name:'Цилиндр с конусом внизу',dims:[['d','Диаметр'],['h','Высота цилиндра'],['c','Высота конуса']],H:d=>d.h+d.c,
+    vol:(d,h)=>{const r=d.d/2;h=Math.max(h,0);return(h<=d.c?Math.PI*r*r*h**3/(3*d.c*d.c):Math.PI*r*r*d.c/3+Math.PI*r*r*(h-d.c))/1000}}
+};
+const dimsOf=tk=>tk.dimsBy[tk.shape];
+// table points as [cm, litres]; tk.k converts table units to litres (1 for oil, 1/density for pellets)
+function tablePts(tk){const t=tk.table.map(([c,v])=>[c,v*(tk.k||1)]);if(t.length&&t[0][0]>0)t.unshift([0,0]);return t}
+function useTbl(tk){return tk.useTable&&tk.table.length>0}
+function tankH(tk){return useTbl(tk)?last(tk.table)[0]:SHAPES[tk.shape].H(dimsOf(tk))}
+function tankVol(tk,h){
+  h=Math.max(0,h);
+  if(!useTbl(tk))return SHAPES[tk.shape].vol(dimsOf(tk),Math.min(h,tankH(tk)));
+  const p=tablePts(tk);if(h>=last(p)[0])return last(p)[1];
+  let i=1;while(p[i][0]<h)i++;const[a,b]=[p[i-1],p[i]];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0]);
+}
+const tankCap=tk=>tankVol(tk,tankH(tk));
+function tankInv(tk,litres){let lo=0,hi=tankH(tk);for(let i=0;i<50;i++){const m=(lo+hi)/2;if(tankVol(tk,m)<litres)lo=m;else hi=m}return(lo+hi)/2}
+const toBottom=(tk,v)=>tk.from==='top'?tankH(tk)-v:v;
+const toDisp=(tk,h)=>tk.from==='top'?tankH(tk)-h:h;
+function parseTable(text){
+  const out=[],lines=text.split(/\n/).map(s=>s.trim()).filter(Boolean);
+  for(let i=0;i<lines.length;i++){
+    const m=lines[i].match(/^([\d.,]+)\s*(?:=|;|:|\s)\s*([\d.,]+)$/);
+    if(!m)return{err:`Строка ${i+1}: нужно «см = значение», например 20 = 340`};
+    const c=parseNum(m[1]),v=parseNum(m[2]);
+    if(isNaN(c)||isNaN(v))return{err:`Строка ${i+1}: не число`};
+    if(out.length&&(c<=last(out)[0]||v<=last(out)[1]))return{err:`Строка ${i+1}: сантиметры и значения должны расти`};
+    out.push([c,v]);
+  }
+  return{pts:out};
+}
+const cloneTank=tk=>JSON.parse(JSON.stringify(tk));
+const TANK_DEFAULTS={
+  oil:{rect:{l:200,w:100,h:125},vcyl:{d:125,h:200},hcyl:{d:120,l:220}},
+  pellets:{rect:{l:100,w:100,h:170},vcyl:{d:120,h:150},cone:{d:120,h:130,c:60}}
+};
+
 const MONTHS=['Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
 function meterCalc(a){const l=last(a),p=prev(a),days=daysBetween(p.d,l.d),delta=l.v-p.v;return{l,p,days,delta,rate:days>0?delta/days:0,all:a}}
 function meterValidate(vals,st,dec){
@@ -265,27 +320,29 @@ gas:{
     return`Записано: +${fmt(delta,1)} м³ за ${days} ${dWord(days)}`}
 },
 oil:{
-  title:'Масло',sub:'Бак 2 500 л. Замер щупом.',cap:2500,
+  title:'Масло',sub:'Замер щупом в сантиметрах, литры по форме бака.',shapes:['rect','vcyl','hcyl'],unit:'л',
   svg:`<svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Бак с маслом"><defs><clipPath id="oclip"><rect x="113" y="13" width="134" height="144" rx="31"/></clipPath></defs>
     <rect x="110" y="10" width="140" height="150" rx="34" fill="none" stroke="#fff" stroke-width="5"/>
     <g clip-path="url(#oclip)"><g class="lvl"><rect x="113" y="13" width="134" height="150" fill="#fff"/><rect x="113" y="13" width="134" height="6" fill="#E8C547"/></g></g>
     <g class="mark"><line x1="252" x2="280" y1="13" y2="13" stroke="#fff" stroke-width="3"/><text x="286" y="18" font-family="Golos Text" font-size="14" font-weight="600" fill="#fff"><tspan class="num pct"></tspan>%</text></g></svg>`,
-  figure:{u:'л',dec:0,v:(c)=>c.l.v},
-  init:()=>({readings:[{d:'2026-09-24',v:2377},{d:'2026-11-23',v:1526}],rate:(2377-1526)/60,price:1.04}),
-  calc(st){const l=last(st.readings),p=prev(st.readings);return{l,p,all:st.readings,days:daysBetween(p.d,l.d),rate:st.rate,price:st.price,pct:l.v/this.cap*100,left:l.v/st.rate}},
-  note:c=>`Хватит на ${fmt(c.left,0)} ${dWord(Math.round(c.left))} при нынешнем темпе.`,
+  figure:{u:'л',dec:0,v:c=>c.lit},
+  init(){const tk={shape:'hcyl',dimsBy:cloneTank(TANK_DEFAULTS.oil),from:'bottom',table:[],useTable:false,k:1};
+    return{tank:tk,readings:[{d:'2026-09-24',h:tankInv(tk,2377)},{d:'2026-11-23',h:tankInv(tk,1526)}],rate:(2377-1526)/60,price:1.04}},
+  calc(st){const tk=st.tank,l=last(st.readings),p=prev(st.readings),cap=tankCap(tk),lit=tankVol(tk,l.h);
+    return{st,l,p,all:st.readings,days:daysBetween(p.d,l.d),rate:st.rate,price:st.price,cap,lit,pct:lit/cap*100,left:lit/st.rate}},
+  note:c=>`Хватит на ${fmt(c.left,0)} ${dWord(Math.round(c.left))} при нынешнем темпе. Бак ${fmt(c.cap,0)} л.`,
   rows:[{l:'Сейчас уходит',s:c=>`по последним ${c.days} ${dWord(c.days)}`,u:'л/день',dec:1,v:c=>c.rate},
         {l:'Отопление в месяц',s:'по текущему темпу и 1,04 €/л',u:'€',dec:0,v:c=>c.rate*30*c.price}],
-  table:{title:'Замеры',head:['Дата','л','Бак'],rows:c=>c.all.map(r=>[dm(r.d),fmt(r.v,0),fmt(r.v/2500*100,0)+'%'])},
-  fields:[{id:'v',label:'Уровень в баке (щуп)',suf:'л',ph:()=>'от 0 до 2 500'},{id:'d',label:'Дата замера',type:'date'}],
-  validate(v,st){const l=last(st.readings);
-    if(isNaN(v.v)||v.v<0||v.v>2500)return{id:'v',msg:'Введите литры от 0 до 2 500'};
+  table:{title:'Замеры',head:['Дата','см','л','Бак'],rows:c=>c.all.map(r=>{const v=tankVol(c.st.tank,r.h);return[dm(r.d),fmt(toDisp(c.st.tank,r.h),0),fmt(v,0),fmt(v/c.cap*100,0)+'%']})},
+  fields:[{id:'v',label:'Уровень по щупу',suf:'см',ph:st=>'0–'+fmt(tankH(st.tank),0),hint:st=>`Отсчёт ${st.tank.from==='top'?'сверху (пустая часть)':'от дна'}. Форму бака и таблицу можно изменить внизу страницы.`},{id:'d',label:'Дата замера',type:'date'}],
+  validate(v,st){const l=last(st.readings),H=tankH(st.tank);
+    if(isNaN(v.v)||v.v<0||v.v>H)return{id:'v',msg:`Введите сантиметры от 0 до ${fmt(H,0)}`};
     if(!v.d||v.d<=l.d)return{id:'d',msg:'Дата должна быть позже '+dm(l.d)}},
-  apply(v,st){const l=last(st.readings),days=daysBetween(l.d,v.d);let msg;
-    if(v.v<l.v){st.rate=(l.v-v.v)/days;msg=`Записано: ушло ${fmt(l.v-v.v,0)} л за ${days} ${dWord(days)}`}
-    else if(v.v===l.v)msg='Уровень не изменился, темп прежний';
-    else msg='Уровень выше прошлого: считаю заправкой, темп не менял';
-    st.readings.push({d:v.d,v:v.v});return msg},
+  apply(v,st){const tk=st.tank,l=last(st.readings),days=daysBetween(l.d,v.d),h=toBottom(tk,v.v),a=tankVol(tk,l.h),b=tankVol(tk,h);let msg;
+    if(b<a){st.rate=(a-b)/days;msg=`Записано: ${fmt(v.v,0)} см = ${fmt(b,0)} л, ушло ${fmt(a-b,0)} л за ${days} ${dWord(days)}`}
+    else if(b===a)msg='Уровень не изменился, темп прежний';
+    else msg=`Записано: ${fmt(v.v,0)} см = ${fmt(b,0)} л. Уровень выше прошлого: считаю заправкой, темп не менял`;
+    st.readings.push({d:v.d,h});return msg},
   hero(r,c,o){
     const p=c.pct/100,from=o.from0?'translateY(144px)':undefined;
     tween($('.lvl',r),`translateY(${(1-p)*144}px)`,{from,delay:o.from0?200:0,dur:1100});
@@ -294,7 +351,7 @@ oil:{
   }
 },
 pellets:{
-  title:'Пеллеты',sub:'Силос и поставки. Пример: 8,3 кг в день при 0,26 €/кг.',cap:1000,
+  title:'Пеллеты',sub:'Замер линейкой в сантиметрах, килограммы по форме силоса.',shapes:['rect','vcyl','cone'],unit:'кг',density:true,
   svg:`<svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Силос с пеллетами"><defs><clipPath id="sclip"><path d="M120 40 H240 L262 150 H98 Z"/></clipPath>
     <pattern id="pel" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2.2" fill="#D9A441" opacity=".45"/><circle cx="6" cy="6" r="2.2" fill="#D9A441" opacity=".45"/></pattern></defs>
     <path d="M120 40 H240 L262 150 H98 Z" fill="none" stroke="#1F1608" stroke-width="5" stroke-linejoin="round"/><path d="M112 40 H248" stroke="#1F1608" stroke-width="5"/>
@@ -302,27 +359,29 @@ pellets:{
     <g class="mark"><line x1="104" x2="256" y1="40" y2="40" stroke="#1F1608" stroke-width="2" stroke-dasharray="4 6"/><text x="272" y="45" font-family="Golos Text" font-size="14" font-weight="600" fill="#1F1608">~ <tspan class="num pct"></tspan>%</text></g>
     <text x="272" y="150" font-family="Golos Text" font-size="13" fill="#1F1608" class="chk"></text></svg>`,
   figure:{u:'кг в силосе',dec:0,pre:'~ ',v:c=>c.kg},
-  init:()=>({readings:[{d:'2026-10-05',v:83},{d:'2026-11-22',v:43}],price:0.26,rate:(83-43)*10/48}),
-  calc(st){const l=last(st.readings),p=prev(st.readings),days=daysBetween(p.d,l.d);const rate=st.rate;return{l,p,all:st.readings,days,rate,price:st.price,pct:l.v,kg:l.v*10,left:l.v*10/rate}},
-  note:c=>`Хватит на ${fmt(c.left,0)} ${dWord(Math.round(c.left))} при нынешнем темпе.`,
-  rows:[{l:'Средний расход',s:'по проверкам склада',u:'кг/день',dec:1,v:c=>c.rate},{l:'Цена',s:'средневзвешенная',u:'€/кг',dec:2,v:c=>c.price},{l:'Хватит на',s:'при нынешнем темпе',u:'дн.',dec:0,v:c=>c.left}],
-  table:{title:'Проверки склада',head:['Проверка','%','кг'],rows:c=>c.all.map(r=>[dm(r.d),fmt(r.v,0)+'%',fmt(r.v*10,0)])},
-  extra:'<section class="plate"><h2>Поставки</h2><table><thead><tr><th>Дата</th><th>кг</th><th>€</th></tr></thead><tbody><tr><td>05.10.24</td><td>3 000</td><td>780</td></tr><tr><td>01.10.25</td><td>3 200</td><td>832</td></tr></tbody></table><p class="note">Без проверки склада расход между поставками считается по объёму предыдущей.</p></section>',
-  fields:[{id:'v',label:'Остаток в силосе',suf:'%',ph:()=>'от 0 до 100'},{id:'d',label:'Дата проверки',type:'date'}],
-  validate(v,st){const l=last(st.readings);
-    if(isNaN(v.v)||v.v<0||v.v>100)return{id:'v',msg:'Введите проценты от 0 до 100'};
+  init(){const tk={shape:'cone',dimsBy:cloneTank(TANK_DEFAULTS.pellets),from:'bottom',table:[],useTable:false,k:1/0.65};
+    return{tank:tk,density:0.65,readings:[{d:'2026-10-05',h:tankInv(tk,830/0.65)},{d:'2026-11-22',h:tankInv(tk,430/0.65)}],price:0.26,rate:(830-430)/48}},
+  calc(st){const tk=st.tank,l=last(st.readings),p=prev(st.readings),cap=tankCap(tk),lit=tankVol(tk,l.h),kg=lit*st.density;
+    return{st,l,p,all:st.readings,days:daysBetween(p.d,l.d),rate:st.rate,price:st.price,cap,lit,kg,pct:lit/cap*100,left:kg/st.rate}},
+  note:c=>`Хватит на ${fmt(c.left,0)} ${dWord(Math.round(c.left))} при нынешнем темпе. Силос ${fmt(c.cap*c.st.density,0)} кг.`,
+  rows:[{l:'Средний расход',s:'по замерам',u:'кг/день',dec:1,v:c=>c.rate},{l:'Цена',s:'средневзвешенная',u:'€/кг',dec:2,v:c=>c.price},{l:'Хватит на',s:'при нынешнем темпе',u:'дн.',dec:0,v:c=>c.left}],
+  table:{title:'Замеры',head:['Дата','см','кг','Силос'],rows:c=>c.all.map(r=>{const v=tankVol(c.st.tank,r.h);return[dm(r.d),fmt(toDisp(c.st.tank,r.h),0),fmt(v*c.st.density,0),fmt(v/c.cap*100,0)+'%']})},
+  extra:'<section class="plate"><h2>Поставки</h2><table><thead><tr><th>Дата</th><th>кг</th><th>€</th></tr></thead><tbody><tr><td>05.10.24</td><td>3 000</td><td>780</td></tr><tr><td>01.10.25</td><td>3 200</td><td>832</td></tr></tbody></table><p class="note">Без замера расход между поставками считается по объёму предыдущей.</p></section>',
+  fields:[{id:'v',label:'Уровень пеллет по линейке',suf:'см',ph:st=>'0–'+fmt(tankH(st.tank),0),hint:st=>`Отсчёт ${st.tank.from==='top'?'сверху (пустая часть)':'от дна'}. Форму силоса и таблицу можно изменить внизу страницы.`},{id:'d',label:'Дата замера',type:'date'}],
+  validate(v,st){const l=last(st.readings),H=tankH(st.tank);
+    if(isNaN(v.v)||v.v<0||v.v>H)return{id:'v',msg:`Введите сантиметры от 0 до ${fmt(H,0)}`};
     if(!v.d||v.d<=l.d)return{id:'d',msg:'Дата должна быть позже '+dm(l.d)}},
-  apply(v,st){const l=last(st.readings),days=daysBetween(l.d,v.d);let msg;
-    if(v.v<l.v){st.rate=(l.v-v.v)*10/days;msg=`Записано: ушло ${fmt((l.v-v.v)*10,0)} кг за ${days} ${dWord(days)}`}
-    else if(v.v===l.v)msg='Остаток не изменился, расход прежний';
-    else msg='Остаток выше прошлого: считаю поставкой, расход не менял';
-    st.readings.push({d:v.d,v:v.v});return msg},
+  apply(v,st){const tk=st.tank,l=last(st.readings),days=daysBetween(l.d,v.d),h=toBottom(tk,v.v),a=tankVol(tk,l.h)*st.density,b=tankVol(tk,h)*st.density;let msg;
+    if(b<a){st.rate=(a-b)/days;msg=`Записано: ${fmt(v.v,0)} см = ${fmt(b,0)} кг, ушло ${fmt(a-b,0)} кг за ${days} ${dWord(days)}`}
+    else if(b===a)msg='Уровень не изменился, расход прежний';
+    else msg=`Записано: ${fmt(v.v,0)} см = ${fmt(b,0)} кг. Уровень выше прошлого: считаю поставкой, расход не менял`;
+    st.readings.push({d:v.d,h});return msg},
   hero(r,c,o){
     const p=c.pct/100,from=o.from0?'translateY(112px)':undefined,dl=o.from0?200:0;
     tween($('.lvl',r),`translateY(${(1-p)*110}px)`,{from,delay:dl,dur:1100});
     tween($('.mark',r),`translateY(${(1-p)*110}px)`,{from:o.from0?'translateY(110px)':undefined,delay:dl,dur:1100});
     countTo($('.pct',r),c.pct,0,{from:o.from0?0:undefined,dur:1100,delay:dl});
-    $('.chk',r).textContent='проверка '+dm(c.l.d);
+    $('.chk',r).textContent='замер '+dm(c.l.d);
   }
 },
 heatpump:{
@@ -416,6 +475,79 @@ other:{
 const ORDER=['oil','gas','pellets','heatpump','district','allocators','other'];
 const SW={oil:['#9C4422','#fff','Масло'],gas:['#7EC8F0','#0B2233','Газ'],pellets:['#D9A441','#1F1608','Пеллеты'],heatpump:['#5B4BC4','#fff','Тепловой насос'],district:['#C2185B','#fff','Центральное'],allocators:['#F08A7E','#2A0F0C','Радиаторы'],other:['#8A8F98','#111','Другое']};
 
+/* ---------- tank settings form (bottom of oil and pellets pages) ---------- */
+function tankFormHtml(t){
+  const S=SCREENS[t],name=t==='oil'?'бака':'силоса';
+  return `<form class="entry tank" novalidate aria-label="Форма ${name}"><h2>Форма ${name}</h2>
+  <fieldset class="seg"><legend>Форма</legend>${S.shapes.map(k=>`<input type="radio" name="${t}-shape" id="${t}-sh-${k}" value="${k}"><label for="${t}-sh-${k}">${SHAPES[k].name}</label>`).join('')}</fieldset>
+  <div class="dims" id="${t}-dims"></div>
+  <fieldset class="seg"><legend>Отсчёт на щупе</legend><input type="radio" name="${t}-from" id="${t}-fr-b" value="bottom"><label for="${t}-fr-b">От дна</label><input type="radio" name="${t}-from" id="${t}-fr-t" value="top"><label for="${t}-fr-t">Сверху</label></fieldset>
+  ${S.density?`<div class="fld"><label for="${t}-den">Насыпная плотность</label><div class="inp"><input id="${t}-den" type="text" inputmode="decimal" autocomplete="off"><span class="suf">кг/л</span></div><p class="err" id="${t}-den-e" role="alert"></p></div>`:''}
+  <div class="fld"><label for="${t}-tbl">Таблица с ${name} (см = ${S.unit}, по строке)</label><textarea id="${t}-tbl" rows="5" spellcheck="false" placeholder="20 = 340&#10;40 = 980&#10;60 = 1700" aria-describedby="${t}-tbl-e"></textarea><p class="err" id="${t}-tbl-e" role="alert"></p></div>
+  <fieldset class="seg"><legend>Считать по</legend><input type="radio" name="${t}-use" id="${t}-u-f" value="formula"><label for="${t}-u-f">Формуле</label><input type="radio" name="${t}-use" id="${t}-u-t" value="table"><label for="${t}-u-t">Таблице</label></fieldset>
+  <p class="calc" id="${t}-prev" aria-live="polite"></p>
+  <button class="go" type="submit">Сохранить ${t==='oil'?'бак':'силос'}</button><p class="status" role="status"></p></form>`;
+}
+function tankFill(t){ // draft -> DOM
+  const S=SCREENS[t],d=S.draft;
+  $$(`input[name="${t}-shape"]`).forEach(i=>i.checked=i.value===d.shape);
+  $$(`input[name="${t}-from"]`).forEach(i=>i.checked=i.value===d.from);
+  $$(`input[name="${t}-use"]`).forEach(i=>i.checked=i.value===(d.useTable?'table':'formula'));
+  $('#'+t+'-tbl').value=d.table.map(([c,v])=>`${c} = ${v}`).join('\n');
+  if(S.density)$('#'+t+'-den').value=String(S.draftDensity).replace('.',',');
+  tankDims(t);tankPreview(t);
+}
+function tankDims(t){
+  const S=SCREENS[t],d=S.draft,sh=SHAPES[d.shape];
+  $('#'+t+'-dims').innerHTML=sh.dims.map(([k,l])=>`<div class="fld"><label for="${t}-dm-${k}">${l}</label><div class="inp"><input id="${t}-dm-${k}" data-dim="${k}" type="text" inputmode="decimal" autocomplete="off" value="${String(dimsOf(d)[k]).replace('.',',')}"><span class="suf">см</span></div><p class="err" id="${t}-dm-${k}-e" role="alert"></p></div>`).join('');
+}
+function tankRead(t){ // DOM -> draft; returns first error
+  const S=SCREENS[t],d=S.draft,form=$('.tank',S.root);let err=null;
+  d.shape=$(`input[name="${t}-shape"]:checked`).value;
+  d.from=$(`input[name="${t}-from"]:checked`).value;
+  d.useTable=$(`input[name="${t}-use"]:checked`).value==='table';
+  $$('[data-dim]',form).forEach(i=>{const v=parseNum(i.value);if(v>0)dimsOf(d)[i.dataset.dim]=v;else{err=err||{id:i.id+'-e',msg:'Введите размер в см, больше нуля',box:i}}});
+  if(S.density){const v=parseNum($('#'+t+'-den').value);if(v>0&&v<2)S.draftDensity=v;else err=err||{id:t+'-den-e',msg:'Плотность от 0,1 до 2 кг/л, например 0,65',box:$('#'+t+'-den')}}
+  const tx=$('#'+t+'-tbl').value.trim(),pt=tx?parseTable(tx):{pts:[]};
+  if(pt.err)err=err||{id:t+'-tbl-e',msg:pt.err,box:$('#'+t+'-tbl')};else d.table=pt.pts;
+  if(!err&&d.useTable&&!d.table.length)err={id:t+'-tbl-e',msg:'Для расчёта по таблице введите хотя бы одну строку',box:$('#'+t+'-tbl')};
+  d.k=S.density?1/S.draftDensity:1;
+  return err;
+}
+function tankPreview(t){
+  const S=SCREENS[t],d=S.draft,el=$('#'+t+'-prev'),den=S.density?S.draftDensity:1,u=S.unit;
+  const fCap=SHAPES[d.shape].vol(dimsOf(d),SHAPES[d.shape].H(dimsOf(d)))*den;
+  let txt=`Ёмкость по формуле: ${fmt(fCap,0)} ${u}.`;
+  if(d.table.length){const tCap=last(d.table)[1];const dev=Math.abs(tCap-fCap)/fCap*100;
+    txt+=` По таблице: ${fmt(tCap,0)} ${u}`+(d.useTable?'':' (не используется)')+`, расхождение ${fmt(dev,0)}%.`+(dev>10?' Проверьте размеры или таблицу.':'')}
+  el.textContent=txt;
+}
+function tankSave(t){
+  const S=SCREENS[t],r=S.root,st=S.st,form=$('.tank',r);
+  $$('.err',form).forEach(e=>e.textContent='');$$('.inp.bad',form).forEach(b=>b.classList.remove('bad'));
+  const err=tankRead(t);
+  if(err){$('#'+err.id).textContent=err.msg;const box=err.box.closest('.inp')||err.box;box.classList.add('bad');box.classList.remove('shake');void box.offsetWidth;box.classList.add('shake');err.box.focus();return}
+  const old=st.tank,oldLit=last(st.readings);
+  const keepLit=st.readings.map(x=>({d:x.d,h:x.h}));
+  st.tank=cloneTank(S.draft);if(S.density)st.density=S.draftDensity;
+  const H=tankH(st.tank);st.readings.forEach(x=>{x.h=Math.min(x.h,H)});
+  $('.status',form).textContent=`Сохранено: ёмкость ${fmt(tankCap(st.tank)*(S.density?st.density:1),0)} ${S.unit}.`;
+  const btn=$('.go',form);btn.classList.remove('ok');void btn.offsetWidth;btn.classList.add('ok');
+  S.fields.forEach(f=>{const i=$('#'+t+'-'+f.id);if(f.ph)i.placeholder=f.ph(st);if(f.hint)$('#'+t+'-'+f.id+'-h').textContent=f.hint(st)});
+  paint(t,{bump:true});
+}
+function tankInit2(t){const S=SCREENS[t];S.draft=cloneTank(S.st.tank);S.draftDensity=S.st.density;tankFill(t);$('.status',$('.tank',S.root)).textContent=''}
+function tankInit(t){
+  const S=SCREENS[t];S.draft=cloneTank(S.st.tank);S.draftDensity=S.st.density;tankFill(t);
+  const form=$('.tank',S.root);
+  form.addEventListener('submit',e=>{e.preventDefault();tankSave(t)});
+  form.addEventListener('change',e=>{
+    if(e.target.name===t+'-shape'){S.draft.shape=e.target.value;tankDims(t);tankPreview(t);return}
+    tankRead(t);tankPreview(t);
+  });
+  form.addEventListener('input',e=>{if(e.target.matches('input[type=text],textarea')){tankRead(t);tankPreview(t)}});
+}
+
 /* ---------- build ---------- */
 const screens=$('#screens'),nav=$('.switch');
 ORDER.forEach(t=>{const b=document.createElement('button');b.dataset.go=t;b.setAttribute('aria-pressed','false');b.style.cssText=`--sw:${SW[t][0]};--swon:${SW[t][1]}`;b.textContent=SW[t][2];nav.append(b)});
@@ -426,18 +558,19 @@ function build(t){
   const hero=`<header class="hero"><h1>${S.title}</h1><p class="sub">${S.sub}</p>${S.svg||S.heroHtml}</header>`;
   const fig=S.figure?`<div class="stage"><p class="figure">${S.figure.pre||''}<span class="num"></span> <small>${S.figure.u}</small></p><p class="note" data-note style="color:#000"></p>${S.figure.estimate?'<span class="estimate">оценка: отдельного счётчика нет</span>':''}</div>`:'';
   const rows=S.rows.map(r=>`<div class="tp-row"><span class="l">${r.l}<small class="sub"></small></span><span class="v"><span class="num"></span>${r.u?' <small>'+r.u+'</small>':''}</span></div>`).join('');
-  const fields=S.fields.map(f=>`<div class="fld"><label for="${t}-${f.id}">${f.label}</label><div class="inp"><input id="${t}-${f.id}" name="${f.id}" ${f.type==='date'?'type="date"':'type="text" inputmode="decimal" autocomplete="off"'} aria-describedby="${t}-${f.id}-e"><span class="suf">${f.suf||''}</span></div><p class="err" id="${t}-${f.id}-e" role="alert"></p></div>`).join('');
+  const fields=S.fields.map(f=>`<div class="fld"><label for="${t}-${f.id}">${f.label}</label><div class="inp"><input id="${t}-${f.id}" name="${f.id}" ${f.type==='date'?'type="date"':'type="text" inputmode="decimal" autocomplete="off"'} aria-describedby="${t}-${f.id}-e"><span class="suf">${f.suf||''}</span></div>${f.hint?`<p class="hint" id="${t}-${f.id}-h"></p>`:''}<p class="err" id="${t}-${f.id}-e" role="alert"></p></div>`).join('');
   const form=`<form class="entry" novalidate><h2>Новое показание</h2>${fields}<button class="go" type="submit">Записать</button><p class="status" role="status"></p><button class="reset" type="button">Сбросить к примеру</button></form>`;
   const chart=S.chart?`<div class="stage"><p class="cap"></p><div class="bars" role="img">${MONTHS.map(()=>'<div class="bar"><i></i></div>').join('')}</div><div class="bars-l">${MONTHS.map(m=>`<span>${m}</span>`).join('')}</div><p class="note" style="color:#3F4549">Декабрь пунктиром: прогноз по последнему темпу.</p></div>`:'';
   const table=`<div class="stage"><section class="plate"><h2>${S.table.title||'Показания'}</h2><table><thead><tr>${S.table.head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody></tbody></table></section></div>`;
-  sec.innerHTML=hero+fig+`<div class="tp" aria-label="Итоги">${rows}</div>`+form+chart+table+(S.extra?`<div class="stage">${S.extra}</div>`:'');
+  sec.innerHTML=hero+fig+`<div class="tp" aria-label="Итоги">${rows}</div>`+form+chart+table+(S.extra?`<div class="stage">${S.extra}</div>`:'')+(S.shapes?tankFormHtml(t):'');
   screens.append(sec);
   if(S.flip)S.flipper=Flip($('[data-flip]',sec),S.flip.cells,S.flip.dec,S.flip.unit);
   resetForm(t);
-  $('form',sec).addEventListener('submit',e=>{e.preventDefault();submit(t)});
-  $('.reset',sec).addEventListener('click',()=>{S.st=S.init();resetForm(t);$('.status',sec).textContent='Сброшено к примеру.';enter(t)});
+  $('form.entry:not(.tank)',sec).addEventListener('submit',e=>{e.preventDefault();submit(t)});
+  if(S.shapes)tankInit(t);
+  $('.reset',sec).addEventListener('click',()=>{S.st=S.init();resetForm(t);if(S.shapes)tankInit2(t);$('.status',sec).textContent='Сброшено к примеру.';enter(t)});
 }
-function resetForm(t){const S=SCREENS[t];S.fields.forEach(f=>{const i=$('#'+t+'-'+f.id);i.value=f.type==='date'?TODAY:(f.val?f.val(S.st):'');if(f.ph)i.placeholder=f.ph(S.st);setErr(t,f.id,'')});}
+function resetForm(t){const S=SCREENS[t];S.fields.forEach(f=>{const i=$('#'+t+'-'+f.id);i.value=f.type==='date'?TODAY:(f.val?f.val(S.st):'');if(f.ph)i.placeholder=f.ph(S.st);if(f.hint)$('#'+t+'-'+f.id+'-h').textContent=f.hint(S.st);setErr(t,f.id,'')});}
 function setErr(t,id,msg){const i=$('#'+t+'-'+id),box=i.closest('.inp'),e=$('#'+t+'-'+id+'-e');e.textContent=msg;box.classList.toggle('bad',!!msg);i.setAttribute('aria-invalid',msg?'true':'false')}
 
 /* ---------- paint ---------- */
