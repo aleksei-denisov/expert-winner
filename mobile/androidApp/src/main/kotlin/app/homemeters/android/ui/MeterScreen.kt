@@ -1,5 +1,12 @@
 package app.homemeters.android.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,11 +41,12 @@ import app.homemeters.shared.calc.Dates
 import app.homemeters.shared.calc.daysG
 import app.homemeters.shared.calc.meterCalc
 import app.homemeters.shared.calc.ymLabel
+import java.util.Calendar
 import java.util.Locale
 
 @Composable
 fun MeterScreen(section: Section, model: AppModel, dark: Boolean) {
-    val s = model.repo.state
+    val s = model.stateNow
     val meter = if (section == Section.POWER) s.meters.power else s.meters.water
     val c = meterCalc(meter)
     val palette = sectionPalette(section, dark)
@@ -104,19 +112,30 @@ fun MeterScreen(section: Section, model: AppModel, dark: Boolean) {
             }
             Spacer(Modifier.height(16.dp))
             Plate(dark = dark, title = "Новое показание") {
-                FormField(
-                    label = "Показание, ${meter.unit}",
+                BigNumberField(
                     value = valueText,
                     onValueChange = {
                         valueText = it
                         warning = null
                         valueHint = readingHint(it, meter, last, c.daily, dateText)
                     },
+                    unit = meter.unit,
                     dark = dark,
                     placeholder = last?.let { fmt(it.value, rd).replace(" ", "") },
-                    hint = valueHint,
-                    decimal = true,
                 )
+                Spacer(Modifier.height(8.dp))
+                Text(valueHint, color = mute, fontSize = 14.sp, lineHeight = 19.sp)
+                Spacer(Modifier.height(14.dp))
+                val today = Dates.today()
+                val yesterday = isoDaysAgo(1)
+                val pickDate: (String) -> Unit = { d ->
+                    dateText = d
+                    valueHint = readingHint(valueText, meter, last, c.daily, d)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SelectChip("Сегодня", dateText == today, palette.hero, palette.on, dark) { pickDate(today) }
+                    SelectChip("Вчера", dateText == yesterday, palette.hero, palette.on, dark) { pickDate(yesterday) }
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     FormField(
@@ -452,8 +471,36 @@ private fun androidx.compose.foundation.layout.RowScope.DigitCell(d: String, red
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(d, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        // Digits roll like a mechanical counter when the reading changes.
+        val reduced = rememberReducedMotion()
+        AnimatedContent(
+            targetState = d,
+            transitionSpec = {
+                (
+                    slideInVertically(tween(motionMs(reduced, 380), easing = AppEase)) { it } +
+                        fadeIn(tween(motionMs(reduced, 380)))
+                    ).togetherWith(
+                    slideOutVertically(tween(motionMs(reduced, 380), easing = AppEase)) { -it } +
+                        fadeOut(tween(motionMs(reduced, 260))),
+                )
+            },
+            label = "odometerDigit",
+        ) { digit ->
+            Text(digit, color = Color.White, fontFamily = Unbounded, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
+}
+
+/** Local calendar date "YYYY-MM-DD" `days` ago, same clock as [Dates.today]. */
+fun isoDaysAgo(days: Int): String {
+    val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -days) }
+    return String.format(
+        Locale.US,
+        "%04d-%02d-%02d",
+        cal.get(Calendar.YEAR),
+        cal.get(Calendar.MONTH) + 1,
+        cal.get(Calendar.DAY_OF_MONTH),
+    )
 }
 
 private fun trimNum(v: Double): String =

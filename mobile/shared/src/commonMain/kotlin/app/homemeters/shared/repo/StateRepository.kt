@@ -36,14 +36,38 @@ class StateRepository(
             if (value == null) storage.remove(KEY_TOKEN) else storage.putString(KEY_TOKEN, value)
         }
 
+    /** Called on every change of [state], so the UI can re-render at once. */
+    var onChange: (() -> Unit)? = null
+
     var state: HomeState = HomeState()
-        private set
+        private set(value) {
+            field = value
+            onChange?.invoke()
+        }
     var rev: Int = 0
         private set
     var loaded: Boolean = false
         private set
 
     fun isLoggedIn(): Boolean = token != null
+
+    /**
+     * Demo mode: the state lives only in memory. Nothing is sent to the server
+     * and nothing is written to storage.
+     */
+    fun loadLocal(demo: HomeState) {
+        state = demo
+        loaded = true
+    }
+
+    fun applyLocal(mutate: (HomeState) -> HomeState) {
+        state = mutate(state)
+    }
+
+    fun clearLocal() {
+        state = HomeState()
+        loaded = false
+    }
 
     suspend fun login(login: String, password: String): AuthResult {
         val result = api.login(login, password)

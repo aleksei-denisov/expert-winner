@@ -9,6 +9,9 @@ mobile/build/
 mobile/androidApp/build/
 mobile/shared/build/
 mobile/local.properties
+mobile/signing.properties
+*.jks
+*.keystore
 mobile/.kotlin/
 *.iml
 .idea/

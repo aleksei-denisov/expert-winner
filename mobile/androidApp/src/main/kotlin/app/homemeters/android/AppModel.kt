@@ -1,9 +1,12 @@
 package app.homemeters.android
 
+import android.content.SharedPreferences
+import androidx.core.content.edit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.homemeters.android.ui.ThemeMode
 import app.homemeters.android.ui.fmt
 import app.homemeters.shared.calc.Dates
 import app.homemeters.shared.calc.meterCalc
@@ -23,6 +26,7 @@ import kotlin.math.roundToInt
 /** App state holder: wires the shared repository to Compose UI state. */
 class AppModel(
     val repo: StateRepository,
+    private val prefs: SharedPreferences,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
 ) {
     var loggedIn by mutableStateOf(repo.isLoggedIn())
@@ -34,16 +38,79 @@ class AppModel(
     var dataVersion by mutableIntStateOf(0)
         private set
 
+    /** Appearance choice, persisted on the device. */
+    var themeMode by mutableStateOf(ThemeMode.byId(prefs.getString(PREF_THEME, null)))
+        private set
+
+    /** Settings replace the section screens while open (bottom bar hidden). */
+    var showSettings by mutableStateOf(false)
+        private set
+
+    fun selectTheme(mode: ThemeMode) {
+        themeMode = mode
+        prefs.edit { putString(PREF_THEME, mode.id) }
+    }
+
+    /** True while the in-memory demo account is open (see [enterDemo]). */
+    var demo by mutableStateOf(false)
+        private set
+
+    /** Opens the demo account with sample data. Nothing is sent to or saved on the server. */
+    fun enterDemo() {
+        demo = true
+        repo.loadLocal(DemoData.state())
+        loggedIn = true
+        loading = false
+        section = app.homemeters.android.ui.Section.SUM
+        setStatus("Демо-аккаунт: изменения действуют только до выхода из демо.", "")
+    }
+
+    private fun exitDemo() {
+        demo = false
+        repo.clearLocal()
+        loggedIn = false
+        showSettings = false
+        section = app.homemeters.android.ui.Section.SUM
+        clearStatus()
+    }
+
+    /**
+     * The data the house was last drawn for. Session-only: the house rises on the first
+     * visit of an app session and again whenever the figures change (see SummaryScreen).
+     */
+    var houseKey: Any? = null
+
+    fun openSettings() {
+        showSettings = true
+    }
+
+    fun closeSettings() {
+        showSettings = false
+    }
+
     data class Status(val text: String = "", val kind: String = "", val actionLabel: String? = null)
 
     private var statusAction: (suspend () -> Unit)? = null
     private var spikeConfirmPending = false
 
     init {
+        // Every state change (optimistic or after the server answers) re-renders the screens.
+        repo.onChange = { dataVersion++ }
         refresh()
     }
 
+    /**
+     * Current data for the screens. Reading [dataVersion] here makes Compose
+     * re-read the state whenever the repository changes it.
+     */
+    val stateNow: app.homemeters.shared.model.HomeState
+        get() {
+            @Suppress("UNUSED_EXPRESSION") dataVersion
+            return repo.state
+        }
+
     fun refresh() {
+        if (demo) return
         if (!repo.isLoggedIn()) {
             loggedIn = false
             loading = false
@@ -94,8 +161,13 @@ class AppModel(
 
     fun logout() {
         scope.launch {
+            if (demo) {
+                exitDemo()
+                return@launch
+            }
             repo.logout()
             loggedIn = false
+            showSettings = false
             section = app.homemeters.android.ui.Section.SUM
             clearStatus()
         }
@@ -131,6 +203,11 @@ class AppModel(
         mutate: (app.homemeters.shared.model.HomeState) -> app.homemeters.shared.model.HomeState,
     ) {
         scope.launch {
+            if (demo) {
+                repo.applyLocal(mutate)
+                if (onSaved != null) onSaved() else setStatus(message, "ok")
+                return@launch
+            }
             when (val r = repo.commit(message, mutate)) {
                 is CommitResult.Saved -> {
                     if (onSaved != null) onSaved() else setStatus(r.message, "ok")
@@ -381,6 +458,8 @@ class AppModel(
         else -> "Сервер сейчас не отвечает. Попробуйте через минуту."
     }
 }
+
+private const val PREF_THEME = "theme_mode"
 
 /** Result of the add-reading validation (spike warnings need a second tap, like the web). */
 sealed interface AddReadingResult {

@@ -123,5 +123,20 @@ fun sectionPalette(section: Section, dark: Boolean): SectionPalette = when (sect
     )
 }
 
+/** User-chosen appearance; SYSTEM follows the phone's dark-mode setting. */
+enum class ThemeMode(val id: String, val label: String) {
+    SYSTEM("system", "Системная"),
+    LIGHT("light", "Светлая"),
+    DARK("dark", "Тёмная");
+
+    companion object {
+        fun byId(id: String?): ThemeMode = entries.firstOrNull { it.id == id } ?: SYSTEM
+    }
+}
+
 @Composable
-fun appDark() = isSystemInDarkTheme()
+fun appDark(mode: ThemeMode): Boolean = when (mode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}

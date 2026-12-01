@@ -1,6 +1,13 @@
 package app.homemeters.android.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,11 +58,15 @@ fun BottomNav(model: AppModel, dark: Boolean) {
     ) {
         items.forEach { item ->
             val selected = item.section == active
+            val navBg by animateColorAsState(
+                if (selected) item.swatch else Color.Transparent,
+                label = "navBg",
+            )
             Column(
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) item.swatch else Color.Transparent)
+                    .background(navBg)
                     .clickable { model.selectSection(item.section) }
                     .padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -93,18 +104,26 @@ private data class NavItem(val section: Section, val label: String, val swatch: 
 /** Status toast shown above the bottom bar (web #status). */
 @Composable
 fun StatusBar(model: AppModel, dark: Boolean) {
+    val reduced = rememberReducedMotion()
     Box(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        StatusToast(
-            text = model.status.text,
-            kind = model.status.kind,
-            dark = dark,
-            actionLabel = model.status.actionLabel,
-            onAction = { model.runStatusAction() },
-        )
+        AnimatedVisibility(
+            visible = model.status.text.isNotEmpty(),
+            enter = fadeIn(tween(motionMs(reduced, 260))) +
+                slideInVertically(tween(motionMs(reduced, 320), easing = AppEase)) { it / 2 },
+            exit = fadeOut(tween(motionMs(reduced, 180))),
+        ) {
+            StatusToast(
+                text = model.status.text,
+                kind = model.status.kind,
+                dark = dark,
+                actionLabel = model.status.actionLabel,
+                onAction = { model.runStatusAction() },
+            )
+        }
     }
 }
 
@@ -131,6 +150,7 @@ fun HeroBand(
         Text(
             section.title,
             color = palette.on,
+            fontFamily = Unbounded,
             fontSize = 30.sp,
             lineHeight = 33.sp,
             fontWeight = FontWeight.SemiBold,

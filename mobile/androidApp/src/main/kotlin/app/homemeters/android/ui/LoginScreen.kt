@@ -33,6 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -53,6 +58,11 @@ fun LoginScreen(model: AppModel, dark: Boolean) {
     val mute = if (dark) C.dPlateMute else C.plateMute
     val bad = if (dark) C.dBad else C.bad
 
+    // The card rises into place on first show.
+    val reduced = rememberReducedMotion()
+    val appear = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(motionMs(reduced, 620), easing = AppEase)) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -65,6 +75,10 @@ fun LoginScreen(model: AppModel, dark: Boolean) {
         Column(
             Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = appear.value
+                    translationY = (1f - appear.value) * 24.dp.toPx()
+                }
                 .background(plate, RoundedCornerShape(8.dp))
                 .padding(20.dp),
         ) {
@@ -135,6 +149,22 @@ fun LoginScreen(model: AppModel, dark: Boolean) {
                     Text(if (regMode) "Создать аккаунт" else "Войти", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+            Box(Modifier.height(8.dp))
+            GhostButton(
+                text = "Демо-аккаунт",
+                dark = dark,
+                onClick = { model.enterDemo() },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Box(Modifier.height(6.dp))
+            Text(
+                "Примерные данные за год. Ничего не отправляется на сервер и не сохраняется.",
+                color = mute,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
             Box(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 TextButton(onClick = { regMode = !regMode; error = null }) {

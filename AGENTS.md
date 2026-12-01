@@ -46,6 +46,10 @@ You are the senior developer for this project.
 - Handle permissions correctly.
 - Consider lifecycle, performance and security.
 - Avoid hardcoded secrets.
+- Whenever a new version is released to the test phone: first uninstall the previous debug build
+  (`adb uninstall app.homemeters`), then install the new one (`./gradlew :androidApp:installDebug`).
+  Do not keep old versions on the device. Uninstalling removes local app data on the phone
+  (login session, unsynced offline edits), so say so before doing it.
 
 ## Git
 
