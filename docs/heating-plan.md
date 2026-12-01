@@ -1,6 +1,6 @@
 # Heating: plan for supporting more than oil
 
-Status: **heating not implemented; the server guard (section 3) is in `src/index.js`.** Written to be used for the Android work and, later, for updating the
+Status: **phases 1–3 implemented, oil unchanged.** Phases 4–6 not started. Written to be used for the Android work and, later, for updating the
 web app by hand. Region: Germany (Brennwert, Abschlag, Nebenkosten, Heizkostenverteiler).
 
 ## 1. Decisions taken
@@ -51,29 +51,62 @@ Nebenkosten), `kwhPerUnit` (energy content of one unit, used for comparing fuels
 `entries`: a list of `{d, cm}` (dipstick) or `{d, l, eur}` (fill-up).
 
 **meter**: the existing meter fields (`unit`, `price`, `priceUnit`, `base`, `norm`, `abs`, `readings`),
-plus `kwhPerUnit`, `priceBasis` (`"unit"` or `"kwh"`, default `"unit"`; natural gas defaults to `"kwh"`
-because German tariffs are per kWh) and optional `heat`: `{unit, readings}` for the heat-meter output (heat pump).
-**Heat pump meter.** A heat pump has its own electricity meter by default. If it has none, the optional field
-`sharedMeter: true` (default `false`) says that it runs on the household meter (`meters.power`). Then the source
-keeps no electricity `readings`, `price`, `base` or `abs` of its own, its `nk` follows `meters.power.nk`, and it
-may have `assumedJaz` and `householdKwhYear` (household use per year without the heat pump). See section 5.2.
+plus `kwhPerUnit` and optional `heat`: `{unit, readings}` for the heat-meter output (heat pump).
 
-Every source also has `efficiency` (heat out per energy in; default 0.90 for fuels, 1.0 for district heating,
-unused for allocators and for a heat pump, which uses the JAZ).
-
-**delivery**: `unit` ("kg", "t" or "Rm"; `kwhPerUnit` defaults to 4.8, 4800 and 1900), `deliveries`: `{d, amount, eur}`, `checks`: `{d, amount}` (optional stock).
+**delivery**: `unit` ("kg", "t" or "Rm"), `deliveries`: `{d, amount, eur}`, `checks`: `{d, amount}` (optional stock).
 
 **units**: `readings`: `{d, units}` (sum over all radiators), `statements`: `{d, periodFrom, periodTo, units, eur}`
 from the yearly Abrechnung, `unitPrice` (€ per unit; derived from the latest statement, editable).
 
 ### Migration from version 2
 
-- v2 has `oil` and no `heating`. If `oil.entries` is non-empty, the tank size or height was changed, or
-  `oil.nk` is set, create
+- v2 has `oil` and no `heating`. If `oil.entries` is non-empty, or the tank size or height was changed, create
   one source `{id:"oil", type:"oil", engine:"tank", ...oil}`. Otherwise `sources` is empty, which means the
   user has not chosen a heating type yet (onboarding is shown).
 - The `oil` field is not written any more in v3.
 - The Android app and the web app must both read v2 and v3 and write v3.
+
+### Phase 1 as built
+
+- Shared model: `Heating` and `HeatingSource` (tank engine only); `HomeState.heating`.
+- `HeatingMigration.kt`: `upgraded()` (v3 oil source wins over a stale `oil` field), `toWire(heatingV3)`.
+- `StateRepository(heatingV3Enabled = false)`: off means the v2 format is written exactly as before.
+- **Deviation from section 3:** a v3 document still carries the `oil` field next to `heating`, so the web app
+  keeps working on v3 documents. `oil` is dropped only once the web app reads `heating`.
+- Server: `PUT /api/state` answers **409 `upgrade_required`** when a write would lower `v` or the client's
+  `X-State-Schema` is too old (see section 3). The app treats it as "update the app", not as a conflict.
+- Tests: `HeatingMigrationTest` (8 cases) and the existing `CalcParityTest` (3 cases) pass.
+
+### Phase 2 as built
+
+- Onboarding (`OnboardingScreen`): "Чем вы отапливаете?", multi-select, or skip. Shown once per device when the
+  account has no heating choice and no oil data. Existing oil users are not asked.
+- Choice storage: **on the device** (`heating_types` in preferences), not in the account data. Reason: while the
+  v2 format is written, an account-level choice would be dropped on the next save. It moves into the account when
+  `heatingV3Enabled` is switched on (phase 6).
+- Settings > Отопление: the same picker, changes apply at once. In the demo the choice lasts for the session only.
+- Tab "Масло" is now "Отопление". With oil chosen it shows the oil screen. Without oil it shows
+  `HeatingPlaceholder`, which says the measuring screen comes later and keeps the choice.
+- Logging out forgets the device's choice (the next user is asked again).
+- Types: oil (ready); gas, pellets, heat pump, district heating, allocators, other (picked, "учёт скоро").
+- The sources list in the data model (phase 1) is still not written from the choice; that comes with phase 3.
+
+### Phase 3 as built
+
+- Calculations (`shared/calc/HeatingCalc.kt`): meter engine via `meterCalc` plus `energyKwh`; `jaz`;
+  `deliveryCalc` (without checks: burned = earlier delivery; with checks: stock balance between checks);
+  `unitsCalc` with `unitPriceFrom` (latest statement, € ÷ units). The € per kg of pellets is the price of the
+  fuel actually burned.
+- Test vectors pinned in `HeatingCalcTest` (units 306.00 € at 3.913/day; pellets 361 days, 8.31 kg/day, 0.26 €/kg;
+  JAZ 3.8; gas 100 m³ → 1050 kWh; stock-check case 2800 kg in 31 days).
+- Screens (`ui/HeatingSources.kt`), each with its own colour set and visual: gas (pressure dial), district
+  heating (flowing pipe), heat pump (JAZ ring, plus optional heat-meter readings), pellets (silo, deliveries,
+  stock checks), allocators (radiator fins, yearly statement), other (odometer).
+- The Отопление tab is `HeatingRouter`: one chosen type shows its screen; several show a chip row to switch.
+- Demo account carries sample data for every type.
+- Real accounts: new-source entries are **disabled** until `heatingV3Enabled` is on (the screen says so). They are
+  not written in the v2 format, so nothing is saved silently and then lost.
+- Not yet: per-radiator allocator readings (v1 sums all radiators), wood/coal/LPG/direct electric screens.
 
 ### Server and rollout safety
 
@@ -99,10 +132,8 @@ from the yearly Abrechnung, `unitPrice` (€ per unit; derived from the latest s
 - **First run (no sources):** "Чем вы отапливаете?" with cards: Масло, Газ, Пеллеты, Тепловой насос,
   Центральное отопление (Fernwärme), Счётчики на радиаторах, Другое, Пропустить. Multiple choices allowed.
   Then a short setup per source with defaults (tank size and height; kWh per m³; tariff; first reading).
-  For a heat pump, ask "Есть отдельный счётчик?"; if not, set `sharedMeter` and offer the two optional values.
 - **Existing oil users:** no question; they keep their oil source.
-- **Settings > Отопление:** add, rename, remove sources; change `kwhPerUnit`; for a heat pump,
-  switch between its own and the household meter.
+- **Settings > Отопление:** add, rename, remove sources; change `kwhPerUnit`.
 - **Navigation:** the "Масло" tab becomes "Отопление". With more than one source, a switch at the top of the
   screen (like Аренда / Nebenkosten) selects the source. The colour stays rust (the design system keeps one
   colour per category); the deep link `#oil` stays.
@@ -132,30 +163,16 @@ estimates in the interface.
 ### 5.2 Tank and meter engines
 
 - **tank:** unchanged from `oilCalc`, with `unit` and `kwhPerUnit` added. Price per unit is the last fill-up price.
-- **meter:** usage as in `meterCalc`. Energy is `usage × kwhPerUnit`. Cost is `usage × price` when
-  `priceBasis` is `"unit"` and `energy × price` when it is `"kwh"`, plus the base price share, by the same rule
-  `meterCalc` already uses.
+- **meter:** unchanged from `meterCalc`. Energy is `usage × kwhPerUnit`. Cost is `usage × price`, plus the base
+  price share, by the same rule `meterCalc` already uses.
 - **Heat pump efficiency (JAZ):** `heat delivered / electricity used` over the same period, only when both
-  readings exist and the heat pump has its own meter.
-- **Heat pump on the household meter** (`sharedMeter`): its electricity is an estimate, taken from the first
-  method that has data:
-  1. heat-meter readings and `assumedJaz`: `heat / assumedJaz`;
-  2. `householdKwhYear`: `household usage - householdKwhYear × days / 365`, per period;
-  3. neither: no separate figure; the screen says the heating is included in Свет.
-
-  The estimate is never below 0 or above the household usage of the same period, and is labelled as an estimate.
-  Cost is `estimate × price of meters.power`; the base price stays with Свет. No JAZ is shown, because it cannot
-  be measured this way. Method 2 treats household use as even over the year, so seasonal changes in it appear
-  as heating.
-- **No double counting:** in the House and the monthly summary, the heating share of a shared meter is moved from
-  Свет to heating. The total stays the same.
+  readings exist.
 
 ### 5.3 Delivery engine (pellets)
 
 - With stock checks: the same logic as the tank (level at the start plus deliveries minus level at the end).
 - Without checks: consumption between two deliveries is estimated as the **earlier delivery's amount**,
-  assuming the store was refilled to the same level each time. Price is the weighted average over deliveries that have a
-  price.
+  assuming the store was refilled to the same level each time. Price is the weighted average over deliveries.
 - The last, still open period is shown as "so far", not extrapolated.
 
 ### 5.4 Units engine (radiator allocators)
@@ -181,9 +198,6 @@ estimates in the interface.
 | units | Readings 2025-10-01 = 120, 2026-01-01 = 480; unitPrice 0.85 | used 360 units over 92 days = 3.913 per day; cost 306.00 € |
 | delivery (no checks) | Deliveries 2024-10-05: 3,000 kg for 780 €; 2025-10-01: 3,200 kg | period 361 days; consumption 3,000 kg = 8.31 kg per day; cost 780 € at 0.26 €/kg |
 | heat pump | Electricity difference 3,000 kWh; heat-meter difference 11,400 kWh | JAZ 3.8 |
-| shared meter, heat readings | Heat difference 11,400 kWh; assumedJaz 3.8; household difference 6,500 kWh | heat pump 3,000 kWh, Свет keeps 3,500 kWh |
-| shared meter, baseline | 365 days; household difference 6,500 kWh; householdKwhYear 3,500 | heat pump 3,000 kWh, Свет keeps 3,500 kWh |
-| shared meter, low use | 365 days; household difference 3,000 kWh; householdKwhYear 3,500 | heat pump 0 kWh, Свет keeps 3,000 kWh |
 | tank | Existing oil fixtures | unchanged results |
 | migration | v2 with oil entries | one `oil` source with identical entries; no data lost |
 | migration | v2 with default empty oil | `sources` empty |
@@ -196,53 +210,33 @@ Gas and district heating vectors are taken from `meterCalc` output once the unit
 - **shared/calc:** generalise `OilCalc.kt`; add `DeliveryCalc.kt`, `UnitsCalc.kt`, `HeatingSummary.kt`;
   `SummaryCalc.kt` sums all sources for the heating floor.
 - **shared/repo:** v2/v3 migration, the `heatingV3Enabled` switch, a write guard.
-- **shared/net:** `HomeApi.kt` sends `X-State-Schema` and tells `upgrade_required` apart from a `rev` conflict.
 - **androidApp:** `AppModel` (selected source, onboarding state, actions per engine); a heating screen that
   replaces the oil screen; an onboarding screen; heating section in Settings; demo picker; heroes per type.
 - **Tests:** Kotlin unit tests with the vectors above; migration tests.
 
 ## 8. Web app update (for later, by hand)
 
-All in `public/index.html`.
+Places in `public/index.html` that deal with oil (approximate lines; they move):
 
-**State and sync**
-- Put the v2 to v3 migration (section 3) in `norm()`: build `heating.sources`, delete `S.oil`, set `v = 3`.
-  It must be safe to run repeatedly. Stop `norm()` from recreating `S.oil`.
-- Change the embedded default state (`<script id="state">`) to v3.
-- Send `X-State-Schema: 3` in `api()`. On 409 `upgrade_required`, ask the user to reload the page.
-- Unknown fields are already kept when saving. Keep it that way (do not rebuild the state field by field).
-
-**Calculations**
-- `oilCalc()` becomes `tankCalc(source)`; add the delivery and units engines; add `priceBasis` to the meter engine.
-- `summaryCalc` and the Nebenkosten block in `payView` sum all sources, handling `nk` per source as today.
-  For a shared-meter heat pump, move its share from `power` to heating (section 5.2) instead of adding it.
-
-**Interface**
-- `oilView` and `oilBind` become a heating view per source, with the source switch. Mutations must find the
-  source by `id` and cope with it having been removed on another device.
-- `meterView` and `meterBind` are tied to `S.meters[id]`; make them accept any meter-like source.
-- Update what assumes oil: `WNAME`, `NAV`, `ORDER`, `via`, `basis()`, chart titles and notes. Keep `oil` as the
-  internal category key, so `#oil` and the colours still work.
-- Escape source names with `esc()`.
-- Onboarding and the Settings section (section 4).
-
-**Tests and docs**
-- `tools/make_fixtures.mjs` needs code changes, not only a rerun: it calls `oilCalc()`, uses v2 states and cuts
-  code out of the page by text markers. Then extend the Kotlin parity tests.
-- README: describe the new heating types and the onboarding. `AGENTS.md` is out of date (KV, `APP_PASSWORD`).
+- `oilCalc` (~301): generalise as in 5.2; add the delivery and units engines.
+- `oilView` (~404) and `oilBind` (~549): replace with a heating view that works per source, with the source switch.
+- Nebenkosten tracking (~492) and the monthly summary (~579): sum all sources.
+- State loading: add the v2 to v3 migration (section 3) and write v3.
+- Make sure unknown fields are kept when saving (do not rebuild the state object field by field).
+- Then regenerate fixtures with `node tools/make_fixtures.mjs` and extend the Kotlin parity tests.
+- Worker `src/index.js`: add the "reject lower `v`" guard. Deploy the worker, web app and Android build together,
+  then turn on `heatingV3Enabled` in the Android app.
+- README: describe the new heating types and the onboarding.
 
 ## 9. Phases
 
-0. **Server guard** (done in the repo): version guard, snapshot, atomic write. To release: apply
-   `0002_snapshots.sql` to D1, then merge to `main`. All data is still v2, so current clients are unaffected.
-1. **Foundation (Android):** model, migration, switch, `X-State-Schema`, handling of `upgrade_required`, tests.
-   Oil behaves as before. *Done when:* existing tests pass and migration tests pass.
+1. **Foundation:** model, migration, switch, guard, tests. Oil behaves as before. *Done when:* existing tests pass
+   and migration tests pass.
 2. **Onboarding and settings:** type picker, dynamic labels, demo picker.
 3. **Meter and delivery engines:** gas, heat pump (with JAZ), district heating, other, pellets.
 4. **Allocators (units engine):** readings, statements, price per unit, forecast.
 5. **Polish:** per-type heroes and animation, comparison figure, README.
-6. **Web update:** done by you with section 8. It is deployed with the worker (one project).
-7. **Switch on** `heatingV3Enabled`.
+6. **Web update and release:** done by you with section 8; then switch on `heatingV3Enabled`.
 
 ## 10. Open items
 

@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import app.homemeters.android.ui.BottomNav
+import app.homemeters.android.ui.HeatingRouter
+import app.homemeters.android.ui.OnboardingScreen
 import app.homemeters.android.ui.GolosText
 import app.homemeters.android.ui.C
 import app.homemeters.android.ui.LoginScreen
@@ -76,6 +78,8 @@ fun HomeMetersApp(model: AppModel) {
     val dark = appDark(model.themeMode)
     val loggedIn = model.loggedIn
     val section = model.section
+    // First run: ask what heats the home. Not while loading, so existing oil users are not asked.
+    val needsOnboarding = loggedIn && !model.demo && !model.loading && model.heatingTypes == null
 
     // Status-bar icons must contrast with the colour behind them: the section hero
     // (or the concrete login page). Navigation icons sit on the black bottom bar.
@@ -97,6 +101,10 @@ fun HomeMetersApp(model: AppModel) {
         if (!loggedIn) {
             Box(Modifier.fillMaxSize()) {
                 LoginScreen(model, dark)
+            }
+        } else if (needsOnboarding) {
+            Box(Modifier.fillMaxSize()) {
+                OnboardingScreen(model, dark)
             }
         } else {
             Column(Modifier.weight(1f).fillMaxSize().background(if (dark) C.dPage else C.tintSum)) {
@@ -123,7 +131,7 @@ fun HomeMetersApp(model: AppModel) {
                                     Section.SUM -> SummaryScreen(model, dark)
                                     Section.POWER -> MeterScreen(Section.POWER, model, dark)
                                     Section.WATER -> MeterScreen(Section.WATER, model, dark)
-                                    Section.OIL -> OilScreen(model, dark)
+                                    Section.OIL -> HeatingRouter(model, dark)
                                     Section.RENT -> PaymentsScreen(Section.RENT, model, dark)
                                     Section.NK -> PaymentsScreen(Section.NK, model, dark)
                                 }

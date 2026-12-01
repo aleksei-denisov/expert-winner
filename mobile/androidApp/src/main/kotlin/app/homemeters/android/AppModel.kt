@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.homemeters.android.ui.HeatingType
 import app.homemeters.android.ui.ThemeMode
 import app.homemeters.android.ui.fmt
 import app.homemeters.shared.calc.Dates
@@ -13,6 +14,12 @@ import app.homemeters.shared.calc.meterCalc
 import app.homemeters.shared.model.OilEntry
 import app.homemeters.shared.model.Payment
 import app.homemeters.shared.model.Reading
+import app.homemeters.shared.model.Delivery
+import app.homemeters.shared.model.Heating
+import app.homemeters.shared.model.HeatingSource
+import app.homemeters.shared.model.StockCheck
+import app.homemeters.shared.model.UnitStatement
+import app.homemeters.android.ui.defaultHeatingSource
 import app.homemeters.shared.repo.StateRepository
 import app.homemeters.shared.repo.StateRepository.CommitResult
 import app.homemeters.shared.repo.StateRepository.LoadResult
@@ -42,6 +49,14 @@ class AppModel(
     var themeMode by mutableStateOf(ThemeMode.byId(prefs.getString(PREF_THEME, null)))
         private set
 
+    /**
+     * Heating types chosen on this device (docs/heating-plan.md, phase 2). Null = not chosen yet,
+     * which shows onboarding. Kept on the device, not in the account data, so it survives the
+     * v2 format that is still written. The demo keeps its own copy in memory.
+     */
+    var heatingTypes by mutableStateOf<List<HeatingType>?>(readHeatingChoice())
+        private set
+
     /** Settings replace the section screens while open (bottom bar hidden). */
     var showSettings by mutableStateOf(false)
         private set
@@ -59,6 +74,7 @@ class AppModel(
     fun enterDemo() {
         demo = true
         repo.loadLocal(DemoData.state())
+        heatingTypes = listOf(HeatingType.OIL)
         loggedIn = true
         loading = false
         section = app.homemeters.android.ui.Section.SUM
@@ -68,6 +84,7 @@ class AppModel(
     private fun exitDemo() {
         demo = false
         repo.clearLocal()
+        heatingTypes = readHeatingChoice()
         loggedIn = false
         showSettings = false
         section = app.homemeters.android.ui.Section.SUM
@@ -79,6 +96,91 @@ class AppModel(
      * visit of an app session and again whenever the figures change (see SummaryScreen).
      */
     var houseKey: Any? = null
+
+    /** Saves the heating choice. In the demo it only changes the copy in memory. */
+    fun chooseHeating(types: List<HeatingType>) {
+        heatingTypes = types
+        if (!demo) prefs.edit { putString(PREF_HEATING, types.joinToString(",") { it.id }) }
+    }
+
+    private fun forgetHeatingChoice() {
+        heatingTypes = null
+        prefs.edit { remove(PREF_HEATING) }
+    }
+
+    private fun readHeatingChoice(): List<HeatingType>? =
+        prefs.getString(PREF_HEATING, null)?.split(',')?.mapNotNull { HeatingType.byId(it) }
+
+    /** Which chosen heating source the Отопление tab shows (session only). */
+    var heatingFocus by mutableStateOf<HeatingType?>(null)
+
+    /** New sources are written only in the demo, or once the v3 format is switched on. */
+    val canSaveHeating: Boolean get() = demo || repo.heatingV3Enabled
+
+    fun heatingSource(type: HeatingType): HeatingSource? =
+        stateNow.heating.sources.firstOrNull { it.id == type.id }
+
+    private fun updateHeating(type: HeatingType, message: String, mutate: (HeatingSource) -> HeatingSource): String? {
+        if (!canSaveHeating) return NOT_SAVED_MSG
+        commit(message) { s ->
+            val current = s.heating.sources.firstOrNull { it.id == type.id } ?: defaultHeatingSource(type)
+            s.copy(heating = Heating(s.heating.sources.filter { it.id != type.id } + mutate(current)))
+        }
+        return null
+    }
+
+    /** Meter readings (and the heat-meter readings of a heat pump when [heat] is true). */
+    fun addHeatingReading(type: HeatingType, date: String, value: Double, heat: Boolean = false): String? {
+        if (date.isBlank()) return "Укажите дату."
+        val src = heatingSource(type) ?: defaultHeatingSource(type)
+        val list = if (heat) src.heat else src.readings
+        val after = list.filter { it.date > date }.minByOrNull { it.date }
+        if (after != null && value > after.value) {
+            return "Больше более позднего показания (${fmt(after.value, 1)}). Проверьте дату или число."
+        }
+        return updateHeating(type, "Показание добавлено.") { cur ->
+            if (heat) {
+                cur.copy(heat = (cur.heat.filter { it.date != date } + Reading(date, value)).sortedBy { it.date })
+            } else {
+                cur.copy(readings = (cur.readings.filter { it.date != date } + Reading(date, value)).sortedBy { it.date })
+            }
+        }
+    }
+
+    fun saveHeatingSettings(
+        type: HeatingType,
+        price: Double,
+        base: Double,
+        abs: Double,
+        norm: Double,
+        kwhPerUnit: Double,
+        capacity: Double,
+    ) {
+        updateHeating(type, "Тариф сохранён.") { cur ->
+            cur.copy(price = price, base = base, abs = abs, norm = norm, kwhPerUnit = kwhPerUnit, capacity = capacity)
+        }
+    }
+
+    fun addHeatingDelivery(type: HeatingType, date: String, kg: Double, eur: Double): String? {
+        if (date.isBlank()) return "Укажите дату."
+        return updateHeating(type, "Поставка записана.") { cur ->
+            cur.copy(deliveries = (cur.deliveries + Delivery(date, kg, eur)).sortedBy { it.d })
+        }
+    }
+
+    fun addHeatingStockCheck(type: HeatingType, date: String, kg: Double): String? {
+        if (date.isBlank()) return "Укажите дату."
+        return updateHeating(type, "Замер склада записан.") { cur ->
+            cur.copy(checks = (cur.checks.filter { it.d != date } + StockCheck(date, kg)).sortedBy { it.d })
+        }
+    }
+
+    fun addHeatingStatement(type: HeatingType, date: String, units: Double, eur: Double): String? {
+        if (date.isBlank()) return "Укажите дату."
+        return updateHeating(type, "Выписка сохранена.") { cur ->
+            cur.copy(statements = (cur.statements + UnitStatement(d = date, units = units, eur = eur)).sortedBy { it.d })
+        }
+    }
 
     fun openSettings() {
         showSettings = true
@@ -128,6 +230,10 @@ class AppModel(
                 is LoadResult.Empty -> setStatus(r.message, "")
                 is LoadResult.Fresh -> clearStatus()
             }
+            // Existing oil users are not asked: an account with oil data already heats with oil.
+            if (!demo && heatingTypes == null && repo.state.oil.entries.isNotEmpty()) {
+                chooseHeating(listOf(HeatingType.OIL))
+            }
             loading = false
             dataVersion++
         }
@@ -167,6 +273,7 @@ class AppModel(
             }
             repo.logout()
             loggedIn = false
+            forgetHeatingChoice()
             showSettings = false
             section = app.homemeters.android.ui.Section.SUM
             clearStatus()
@@ -460,6 +567,9 @@ class AppModel(
 }
 
 private const val PREF_THEME = "theme_mode"
+private const val PREF_HEATING = "heating_types"
+private const val NOT_SAVED_MSG =
+    "Сохранение пока не включено: записи нового источника появятся вместе с обновлённой веб-версией."
 
 /** Result of the add-reading validation (spike warnings need a second tap, like the web). */
 sealed interface AddReadingResult {
