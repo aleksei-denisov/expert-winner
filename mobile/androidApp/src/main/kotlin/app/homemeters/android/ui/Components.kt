@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -28,7 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -65,9 +69,10 @@ fun FormField(
                 keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Text,
             ),
             isError = isError,
+            textStyle = TextStyle(fontSize = 18.sp, fontFeatureSettings = "tnum"),
             shape = RoundedCornerShape(6.dp),
             colors = fieldColors(dark),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp),
         )
         if (hint != null) {
             Spacer(Modifier.height(4.dp))
@@ -94,6 +99,75 @@ private fun fieldColors(dark: Boolean) = OutlinedTextFieldDefaults.colors(
     unfocusedLabelColor = if (dark) C.dPlateMute else C.plateMute,
     errorBorderColor = if (dark) C.dBad else C.bad,
 )
+
+/**
+ * Big reading input (web .entry-reading): the number is set in display size,
+ * with the unit printed at the end of the field.
+ */
+@Composable
+fun BigNumberField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    unit: String,
+    dark: Boolean,
+    placeholder: String? = null,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        placeholder = {
+            if (placeholder != null) {
+                Text(placeholder, color = if (dark) C.dPlateMute else C.plateMute, fontSize = 28.sp)
+            }
+        },
+        textStyle = TextStyle(
+            fontSize = 28.sp,
+            lineHeight = 32.sp,
+            fontWeight = FontWeight.Medium,
+            fontFeatureSettings = "tnum",
+        ),
+        suffix = {
+            Text(unit, color = if (dark) C.dPlateMute else C.plateMute, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        shape = RoundedCornerShape(6.dp),
+        colors = fieldColors(dark),
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 72.dp),
+    )
+}
+
+/**
+ * Pill chip that fills with the section colour when selected and
+ * animates between the two states (quick date picks on reading entry).
+ */
+@Composable
+fun SelectChip(
+    label: String,
+    selected: Boolean,
+    fill: Color,
+    onFill: Color,
+    dark: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg by animateColorAsState(if (selected) fill else Color.Transparent, label = "chipBg")
+    val fg by animateColorAsState(if (selected) onFill else if (dark) C.dPlateInk else C.plateInk, label = "chipFg")
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .border(
+                1.5.dp,
+                if (selected) Color.Transparent else (if (dark) C.dPlateLine else C.plateLine),
+                RoundedCornerShape(999.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
 
 /** Primary pill button (web .btn). */
 @Composable
