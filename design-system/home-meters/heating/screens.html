@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Отопление: экраны по типам</title>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Heating screens prototype. One colour per heating type (docs/heating-screens.md). */
+:root{
+  --ink:#000;--plate:#fff;--plate-ink:#000;--plate-line:#D5D8DA;--plate-mute:#3F4549;--bad:#C1121F;
+  --display:'Unbounded',system-ui,sans-serif;--text:'Golos Text',system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+/* per type: hero colour (c), text on it (on), page tint (tint), chart bar (bar), accent detail (acc) */
+[data-type=oil]{--c:#9C4422;--on:#FFFFFF;--tint:#F3E9E4;--bar:#9C4422;--acc:#E8C547}
+[data-type=gas]{--c:#7EC8F0;--on:#0B2233;--tint:#E6F4FC;--bar:#2D8BC9;--acc:#0B2233}
+[data-type=pellets]{--c:#D9A441;--on:#1F1608;--tint:#FBF3E2;--bar:#A8701A;--acc:#1F1608}
+[data-type=heatpump]{--c:#5B4BC4;--on:#FFFFFF;--tint:#ECEAF9;--bar:#5B4BC4;--acc:#CFC8F4}
+[data-type=district]{--c:#C2185B;--on:#FFFFFF;--tint:#F9E6EE;--bar:#C2185B;--acc:#FFB3CF}
+[data-type=allocators]{--c:#F08A7E;--on:#2A0F0C;--tint:#FCEBE8;--bar:#D2574A;--acc:#2A0F0C}
+[data-type=other]{--c:#8A8F98;--on:#111111;--tint:#ECEDEE;--bar:#5E646D;--acc:#111111}
+
+*{box-sizing:border-box}
+body{margin:0;background:#EEEFF0;color:var(--plate-ink,#000);font:400 16px/1.5 var(--text);font-variant-numeric:tabular-nums}
+main{max-width:640px;margin:0 auto;padding:0 0 48px;background:#fff;min-height:100vh}
+section[data-type]{display:none;background:var(--tint);color:#000}
+section[data-type].on{display:block}
+.switch{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:12px 16px;background:#151617}
+.switch button{flex:none;min-height:44px;padding:0 16px;border:2px solid transparent;border-radius:999px;background:#2A2C2E;color:#fff;font:600 15px var(--text);cursor:pointer}
+.switch button[aria-pressed=true]{background:var(--sw);color:var(--swon);border-color:var(--sw)}
+.switch button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.hero{background:var(--c);color:var(--on);padding:28px 20px 24px}
+.hero h1{font:600 40px/1.05 var(--display);letter-spacing:-.02em;margin:0}
+.hero .sub{font:500 16px/1.4 var(--text);margin:10px 0 0}
+.figure{font:500 30px/1.1 var(--display);margin:0}
+.figure small{font:600 16px var(--text);margin-left:4px}
+.gas .gas-odo{display:inline-flex;align-items:center;gap:6px;margin:22px 0 0;padding:12px 14px;border-radius:14px;background:#000;box-shadow:0 14px 28px -14px rgba(11,34,51,.55)}
+.gas .gas-odo span{display:grid;place-items:center;width:52px;height:76px;border-radius:6px;font:600 46px/1 var(--display);color:#fff;background:linear-gradient(#1F2326 0 47%,#000 47% 53%,#1F2326 53%)}
+.gas .gas-odo span.dec{background:linear-gradient(var(--c) 0 47%,#0B2233 47% 53%,var(--c) 53%);color:var(--on)}
+.gas .gas-odo .sep{font:600 46px/1 var(--display);color:#fff;width:12px;text-align:center}
+.gas .unit{font:600 17px var(--text);color:#0B2233;margin:12px 0 0}
+.gas .note-on{font:500 15px/1.4 var(--text);color:#0B2233;margin:6px 0 0}
+.gas .cap{font:600 15px var(--text);color:#0B2233;margin:0 0 12px}
+section.gas ::selection{background:var(--c);color:var(--on)}
+@keyframes roll{from{transform:translateY(60%);opacity:0}to{transform:none;opacity:1}}
+.gas.on .gas-odo span{animation:roll .8s cubic-bezier(.25,1,.5,1) both;animation-delay:calc(var(--i) * 90ms)}
+@media (prefers-reduced-motion:reduce){.gas.on .gas-odo span{animation:none}}
+.appliance{display:block;width:100%;height:auto;margin:20px 0 4px}
+.stage{padding:20px}
+.plate{background:var(--plate);border-radius:6px;padding:16px 18px;margin:16px 0}
+.plate h2{font:600 17px/1.3 var(--display);margin:0 0 12px}
+.tp{border:1.5px solid #000;border-radius:8px;margin:16px 20px}
+.tp-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:14px 16px;border-top:1px solid #000}
+.tp-row:first-child{border-top:0}
+.tp-row .l{font:500 16px/1.35 var(--text)}
+.tp-row .l small{display:block;font:500 14px var(--text);color:#3F4549;margin-top:2px}
+.tp-row .v{font:500 22px/1.15 var(--display);white-space:nowrap;text-align:right}
+.tp-row .v small{font:600 15px var(--text)}
+.odo{display:inline-flex;gap:4px;padding:7px;background:#000;border-radius:8px}
+.odo span{display:grid;place-items:center;width:34px;height:50px;background:linear-gradient(#1F2326 0 47%,#000 47% 53%,#1F2326 53%);border-radius:4px;color:#fff;font:600 26px/1 var(--display)}
+.odo span.dec{background:linear-gradient(var(--c) 0 47%,#000 47% 53%,var(--c) 53%);color:var(--on)}
+.bars{display:flex;align-items:flex-end;gap:8px;height:150px;border-bottom:2px solid #000;padding-bottom:0}
+.bars div{flex:1;background:var(--bar);border-radius:3px 3px 0 0;min-height:4px;position:relative}
+.bars div.fc{background:transparent;border:2px dashed var(--bar)}
+.bars-l{display:flex;gap:8px;margin-top:6px;font:500 13px var(--text);color:#3F4549}
+.bars-l span{flex:1;text-align:center}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 0;text-align:right;font-size:15px;border-bottom:1px solid var(--plate-line)}
+th:first-child,td:first-child{text-align:left}
+th{font:600 13px var(--text);color:var(--plate-mute);border-bottom:2px solid #000}
+.note{font:400 14px/20px var(--text);color:var(--plate-mute);margin:12px 0 0}
+.estimate{display:inline-block;margin-top:6px;padding:2px 8px;border:1.5px dashed #000;border-radius:999px;font:600 13px var(--text)}
+/* gas pipe: flow dashes and valve handles */
+.flow{animation:flow 1.6s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-24}}
+.valve-wheel{transform-box:fill-box;transform-origin:center;transition:transform .7s cubic-bezier(.25,1,.5,1)}
+.open .valve-wheel{transform:rotate(90deg)}
+@keyframes slide{from{transform:translateX(-243px)}to{transform:none}}
+.on .jaz{animation:slide .9s cubic-bezier(.25,1,.5,1) both}
+@media (prefers-reduced-motion:reduce){.flow{animation:none}.valve-wheel{transition:none}.on .jaz{animation:none}}
+.fill-rise{transform-box:fill-box;transform-origin:bottom;animation:rise .9s cubic-bezier(.25,1,.5,1) both}
+@keyframes rise{from{transform:scaleY(0)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.fill-rise{animation:none}}
+:focus-visible{outline:3px solid #000;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<nav class="switch" aria-label="Тип отопления">
+  <button data-go="oil" aria-pressed="true"  style="--sw:#9C4422;--swon:#fff">Масло</button>
+  <button data-go="gas" aria-pressed="false" style="--sw:#7EC8F0;--swon:#0B2233">Газ</button>
+  <button data-go="pellets" aria-pressed="false" style="--sw:#D9A441;--swon:#1F1608">Пеллеты</button>
+  <button data-go="heatpump" aria-pressed="false" style="--sw:#5B4BC4;--swon:#fff">Тепловой насос</button>
+  <button data-go="district" aria-pressed="false" style="--sw:#C2185B;--swon:#fff">Центральное</button>
+  <button data-go="allocators" aria-pressed="false" style="--sw:#F08A7E;--swon:#2A0F0C">Радиаторы</button>
+  <button data-go="other" aria-pressed="false" style="--sw:#8A8F98;--swon:#111">Другое</button>
+</nav>
+
+<!-- ============ ГАЗ ============ -->
+<section data-type="gas" aria-label="Газ" class="gas">
+  <header class="hero">
+    <h1>Газ</h1>
+    <p class="sub">Счётчик на вводе. Пример: 100 м³ = 1 050 кВт·ч.</p>
+    <div class="odo gas-odo" role="img" aria-label="Показание счётчика: 1 243,7 м³">
+      <span style="--i:0" aria-hidden="true">1</span><span style="--i:1" aria-hidden="true">2</span><span style="--i:2" aria-hidden="true">4</span><span style="--i:3" aria-hidden="true">3</span><b class="sep" aria-hidden="true">,</b><span class="dec" style="--i:4" aria-hidden="true">7</span>
+    </div>
+    <p class="unit">кубометров газа</p>
+    <p class="note-on">Показание 23 ноября · +96,4 м³ за 22 дня</p>
+  </header>
+  <div class="tp" aria-label="Итоги"><div class="tp-row"><span class="l">За год выйдет<small>по норме отопления</small></span><span class="v">11 460 <small>кВт·ч</small></span></div>
+    <div class="tp-row"><span class="l">Газ в месяц<small>примерно</small></span><span class="v">96 €</span></div>
+    <div class="tp-row"><span class="l">Цена за кВт·ч<small>из счёта, брутто</small></span><span class="v">0,11 €</span></div></div>
+  <div class="stage"><p class="cap">Расход по месяцам, м³</p><div class="bars" role="img" aria-label="Расход газа по месяцам"><div style="height:92%"></div><div style="height:100%"></div><div style="height:78%"></div><div style="height:52%"></div><div style="height:30%"></div><div style="height:24%"></div><div class="fc" style="height:58%"></div></div>
+    <div class="bars-l"><span>Июн</span><span>Июл</span><span>Авг</span><span>Сен</span><span>Окт</span><span>Ноя</span><span>Дек*</span></div>
+    <p class="note">* прогноз по последнему темпу.</p></div>
+  <div class="stage"><section class="plate"><h2>Показания</h2><table><thead><tr><th>Дата</th><th>м³</th><th>кВт·ч</th></tr></thead><tbody>
+    <tr><td>23.11</td><td>1 243,7</td><td>13 060</td></tr><tr><td>01.11</td><td>1 147,3</td><td>12 047</td></tr><tr><td>01.10</td><td>1 031,0</td><td>10 826</td></tr></tbody></table></section></div>
+</section>
+
+<!-- ============ МАСЛО (уже есть в приложении, цвет не меняется) ============ -->
+<section data-type="oil" aria-label="Масло">
+  <header class="hero">
+    <h1>Масло</h1>
+    <p class="sub">Бак 2 500 л. Замер щупом.</p>
+    <svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Бак с маслом, заполнен примерно на 61 процент">
+      <rect x="110" y="10" width="140" height="150" rx="34" fill="none" stroke="#fff" stroke-width="5"/>
+      <rect x="116" y="82" width="128" height="72" rx="28" fill="#fff" class="fill-rise"/>
+      <path d="M182 14 V-4" stroke="#fff" stroke-width="0"/>
+      <line x1="252" y1="40" x2="278" y2="40" stroke="#fff" stroke-width="3"/><text x="284" y="45" font-family="Golos Text" font-size="13" font-weight="600" fill="#fff">140 см</text>
+      <line x1="252" y1="82" x2="278" y2="82" stroke="#fff" stroke-width="3"/><text x="284" y="87" font-family="Golos Text" font-size="13" font-weight="600" fill="#fff">61%</text>
+    </svg>
+  </header>
+  <div class="stage"><p class="figure">1 526 <small>л</small></p><p class="note" style="color:#000">Хватит на 74 дня при нынешнем темпе.</p></div>
+  <div class="tp"><div class="tp-row"><span class="l">Сейчас уходит<small>по последним 60 дням</small></span><span class="v">14,2 <small>л/день</small></span></div>
+    <div class="tp-row"><span class="l">Отопление в месяц<small>по текущему темпу и 1,04 €/л</small></span><span class="v">443 €</span></div></div>
+</section>
+
+<!-- ============ ПЕЛЛЕТЫ ============ -->
+<section data-type="pellets" aria-label="Пеллеты">
+  <header class="hero">
+    <h1>Пеллеты</h1>
+    <p class="sub">Силос и поставки. Пример: 8,3 кг в день при 0,26 €/кг.</p>
+    <svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Силос с пеллетами, заполнен примерно на 42 процента">
+      <path d="M120 40 H240 L262 150 H98 Z" fill="none" stroke="#1F1608" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M112 40 H248" stroke="#1F1608" stroke-width="5"/>
+      <defs><pattern id="pel" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2.2" fill="#3A2A10"/><circle cx="6" cy="6" r="2.2" fill="#3A2A10"/></pattern></defs><path class="fill-rise" d="M104 104 H256 L262 150 H98 Z" fill="#1F1608"/><path class="fill-rise" d="M104 104 H256 L262 150 H98 Z" fill="url(#pel)"/>
+      <path d="M104 104 H256" stroke="#1F1608" stroke-width="2" stroke-dasharray="4 6"/>
+      <text x="278" y="112" font-family="Golos Text" font-size="13" font-weight="600" fill="#1F1608">~ 42%</text>
+      <text x="278" y="130" font-family="Golos Text" font-size="13" fill="#1F1608">проверка 22.11</text>
+    </svg>
+  </header>
+  <div class="stage"><p class="figure">~ 430 <small>кг в силосе</small></p></div>
+  <div class="tp"><div class="tp-row"><span class="l">Средний расход<small>по поставкам</small></span><span class="v">8,3 <small>кг/день</small></span></div>
+    <div class="tp-row"><span class="l">Цена<small>средневзвешенная</small></span><span class="v">0,26 <small>€/кг</small></span></div>
+    <div class="tp-row"><span class="l">Хватит на<small>при нынешнем темпе</small></span><span class="v">52 <small>дня</small></span></div></div>
+  <div class="stage"><section class="plate"><h2>Поставки</h2><table><thead><tr><th>Дата</th><th>кг</th><th>€</th></tr></thead><tbody>
+    <tr><td>05.10.24</td><td>3 000</td><td>780</td></tr><tr><td>01.10.25</td><td>3 200</td><td>832</td></tr></tbody></table>
+    <p class="note">Без проверки склада расход между поставками — по объёму предыдущей.</p></section></div>
+</section>
+
+<!-- ============ ТЕПЛОВОЙ НАСОС ============ -->
+<section data-type="heatpump" aria-label="Тепловой насос">
+  <header class="hero">
+    <h1>Тепловой насос</h1>
+    <p class="sub">Электричество на отопление и коэффициент JAZ.</p>
+    <svg class="appliance" viewBox="0 0 360 150" role="img" aria-label="Шкала коэффициента JAZ, значение 3,8">
+      <rect x="20" y="60" width="320" height="22" rx="11" fill="#CFC8F4"/>
+      <rect x="20" y="60" width="0.0" height="22" fill="#fff"/>
+      <rect x="20" y="60" width="243" height="22" rx="11" fill="#fff"/>
+      <line class="jaz" x1="263" y1="48" x2="263" y2="94" stroke="#fff" stroke-width="4"/>
+      <text x="263" y="36" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="22" fill="#fff">3,8</text>
+      <text x="20" y="112" font-family="Golos Text" font-size="13" fill="#fff">1</text>
+      <text x="340" y="112" text-anchor="end" font-family="Golos Text" font-size="13" fill="#fff">6</text>
+      <text x="20" y="136" font-family="Golos Text" font-size="13" fill="#fff">Воздух 3–4 · Земля 4–5</text>
+    </svg>
+  </header>
+  <div class="stage"><p class="figure">3 000 <small>кВт·ч электричества</small></p><span class="estimate">оценка: отдельного счётчика нет</span></div>
+  <div class="tp"><div class="tp-row"><span class="l">Тепло за период<small>по счётчику тепла</small></span><span class="v">11 400 <small>кВт·ч</small></span></div>
+    <div class="tp-row"><span class="l">Коэффициент JAZ<small>тепло ÷ электричество</small></span><span class="v">3,8</span></div>
+    <div class="tp-row"><span class="l">Электричество в месяц<small>примерно</small></span><span class="v">250 €</span></div></div>
+  <div class="stage"><p class="note">Если счётчика тепла нет, JAZ задаётся вручную. Если отдельного счётчика электричества нет, отопление считается частью счётчика «Свет».</p></div>
+</section>
+
+<!-- ============ ЦЕНТРАЛЬНОЕ ============ -->
+<section data-type="district" aria-label="Центральное отопление">
+  <header class="hero">
+    <h1>Центральное</h1>
+    <p class="sub">Тепло от сети (Fernwärme). Счётчик тепла, кВт·ч.</p>
+    <svg class="appliance" viewBox="0 0 360 140" role="img" aria-label="Трубопровод с потоком тепла, счётчик на вводе">
+      <rect x="10" y="54" width="340" height="42" rx="21" fill="#7A0E3B"/>
+      <path class="flow" d="M24 75 H336" stroke="#FFB3CF" stroke-width="7" stroke-dasharray="2 18" stroke-linecap="round" fill="none"/>
+      <rect x="150" y="34" width="60" height="26" rx="6" fill="#fff"/>
+      <text x="180" y="52" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="13" fill="#C2185B">48 210</text>
+      <text x="180" y="114" text-anchor="middle" font-family="Golos Text" font-size="13" font-weight="600" fill="#fff">кВт·ч</text>
+    </svg>
+  </header>
+  <div class="stage"><p class="figure">4 220 <small>кВт·ч за месяц</small></p></div>
+  <div class="tp"><div class="tp-row"><span class="l">За год выйдет<small>по норме</small></span><span class="v">38 700 <small>кВт·ч</small></span></div>
+    <div class="tp-row"><span class="l">Цена за кВт·ч<small>из счёта</small></span><span class="v">0,098 <small>€</small></span></div></div>
+  <div class="stage"><section class="plate"><h2>Показания</h2><table><thead><tr><th>Дата</th><th>кВт·ч</th><th>кВт·ч в день</th></tr></thead><tbody>
+    <tr><td>23.11</td><td>48 210</td><td>141</td></tr><tr><td>01.11</td><td>44 000</td><td>138</td></tr></tbody></table></section></div>
+</section>
+
+<!-- ============ РАДИАТОРЫ ============ -->
+<section data-type="allocators" aria-label="Распределители на радиаторах">
+  <header class="hero">
+    <h1>Радиаторы</h1>
+    <p class="sub">Распределители. Единицы, которые пересчитываются в евро по годовой Abrechnung.</p>
+    <svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Радиатор с секциями и счётчиком единиц">
+      <g fill="#2A0F0C">
+        <rect x="40" y="30" width="22" height="110" rx="11"/><rect x="74" y="30" width="22" height="110" rx="11"/>
+        <rect x="108" y="30" width="22" height="110" rx="11"/><rect x="142" y="30" width="22" height="110" rx="11"/>
+        <rect x="176" y="30" width="22" height="110" rx="11"/>
+      </g>
+      <rect x="30" y="134" width="180" height="10" rx="5" fill="#2A0F0C"/>
+      <rect x="222" y="60" width="104" height="54" rx="8" fill="#2A0F0C"/>
+      <text x="274" y="96" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="20" fill="#F08A7E">360</text>
+      <text x="274" y="134" text-anchor="middle" font-family="Golos Text" font-size="13" font-weight="600" fill="#2A0F0C">единиц</text>
+    </svg>
+  </header>
+  <div class="stage"><p class="figure">306,00 <small>€ за период</small></p><p class="note" style="color:#2A0F0C">3,91 единицы в день · 92 дня · 0,85 €/ед.</p></div>
+  <div class="tp"><div class="tp-row"><span class="l">Год выйдет<small>по последнему периоду</small></span><span class="v">1 428 <small>ед.</small></span></div>
+    <div class="tp-row"><span class="l">Цена единицы<small>из Abrechnung</small></span><span class="v">0,85 <small>€</small></span></div></div>
+  <div class="stage"><p class="note">До первой Abrechnung стоимость показывается только в единицах.</p></div>
+</section>
+
+<!-- ============ ДРУГОЕ ============ -->
+<section data-type="other" aria-label="Другое">
+  <header class="hero">
+    <h1>Другое</h1>
+    <p class="sub">Любой счётчик с единицей. Показания и цена.</p>
+    <svg class="appliance" viewBox="0 0 360 120" role="img" aria-label="Механический счётчик">
+      <rect x="40" y="30" width="280" height="62" rx="10" fill="#111"/>
+      <text x="180" y="78" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="40" fill="#fff">002 481</text>
+    </svg>
+  </header>
+  <div class="stage"><p class="figure">2 481 <small>ед.</small></p></div>
+  <div class="tp"><div class="tp-row"><span class="l">Расход за период<small>по показаниям</small></span><span class="v">212 <small>ед.</small></span></div></div>
+</section>
+</main>
+<script>
+const sections=[...document.querySelectorAll('section[data-type]')];
+const buttons=[...document.querySelectorAll('.switch button')];
+function show(t){
+  sections.forEach(s=>s.classList.toggle('on',s.dataset.type===t));
+  sections.forEach(s=>s.classList.toggle('open',s.dataset.type===t));
+  buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.go===t)));
+}
+buttons.forEach(b=>b.addEventListener('click',()=>{show(b.dataset.go);history.replaceState(null,'','#'+b.dataset.go);}));
+show((location.hash||'#oil').slice(1));
+</script>
+</body>
+</html>
