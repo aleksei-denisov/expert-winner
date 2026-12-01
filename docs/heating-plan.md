@@ -84,8 +84,8 @@ from the yearly Abrechnung, `unitPrice` (€ per unit; derived from the latest s
   keeps working on v3 documents. `oil` is dropped only once the web app reads `heating`.
 - Server: the guard merged from PR #3 (`src/index.js`, with `migrations/0002_snapshots.sql`) refuses writes that
   would downgrade the state, answering **409 `upgrade_required`**, and keeps a snapshot before upgrading. It replaces
-  the earlier 426 guard. TODO: the app does not read `upgrade_required` yet (it treats 409 as a normal conflict), and it
-  does not send the `X-State-Schema` header yet. Both are needed before `heatingV3Enabled` is switched on.
+  the earlier 426 guard. The app sends `X-State-Schema` with every save (3 once `heatingV3Enabled` is on, else 2) and reads
+  `upgrade_required` as "update the app" (it does not overwrite). Both are needed before `heatingV3Enabled` is switched on.
 - Tests: `HeatingMigrationTest` (8 cases) and the existing `CalcParityTest` (3 cases) pass.
 
 ### Phase 2 as built
