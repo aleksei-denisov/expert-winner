@@ -1,6 +1,6 @@
 # Heating: plan for supporting more than oil
 
-Status: **plan, not implemented.** Written to be used for the Android work and, later, for updating the
+Status: **phase 1 (foundation) implemented, oil unchanged.** Phases 2–6 not started. Written to be used for the Android work and, later, for updating the
 web app by hand. Region: Germany (Brennwert, Abschlag, Nebenkosten, Heizkostenverteiler).
 
 ## 1. Decisions taken
@@ -65,6 +65,17 @@ from the yearly Abrechnung, `unitPrice` (€ per unit; derived from the latest s
   user has not chosen a heating type yet (onboarding is shown).
 - The `oil` field is not written any more in v3.
 - The Android app and the web app must both read v2 and v3 and write v3.
+
+### Phase 1 as built
+
+- Shared model: `Heating` and `HeatingSource` (tank engine only); `HomeState.heating`.
+- `HeatingMigration.kt`: `upgraded()` (v3 oil source wins over a stale `oil` field), `toWire(heatingV3)`.
+- `StateRepository(heatingV3Enabled = false)`: off means the v2 format is written exactly as before.
+- **Deviation from section 3:** a v3 document still carries the `oil` field next to `heating`, so the web app
+  keeps working on v3 documents. `oil` is dropped only once the web app reads `heating`.
+- Server: `PUT /api/state` answers **426** if the body's `v` is older than the stored one. The app shows
+  "Это приложение старое …" and does not overwrite the data. Needs a worker deploy.
+- Tests: `HeatingMigrationTest` (8 cases) and the existing `CalcParityTest` (3 cases) pass.
 
 ### Server and rollout safety
 
