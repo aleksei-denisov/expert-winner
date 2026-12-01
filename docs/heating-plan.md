@@ -1,6 +1,6 @@
 # Heating: plan for supporting more than oil
 
-Status: **phase 1 (foundation) implemented, oil unchanged.** Phases 2–6 not started. Written to be used for the Android work and, later, for updating the
+Status: **phases 1–2 implemented, oil unchanged.** Phases 3–6 not started. Written to be used for the Android work and, later, for updating the
 web app by hand. Region: Germany (Brennwert, Abschlag, Nebenkosten, Heizkostenverteiler).
 
 ## 1. Decisions taken
@@ -76,6 +76,20 @@ from the yearly Abrechnung, `unitPrice` (€ per unit; derived from the latest s
 - Server: `PUT /api/state` answers **426** if the body's `v` is older than the stored one. The app shows
   "Это приложение старое …" and does not overwrite the data. Needs a worker deploy.
 - Tests: `HeatingMigrationTest` (8 cases) and the existing `CalcParityTest` (3 cases) pass.
+
+### Phase 2 as built
+
+- Onboarding (`OnboardingScreen`): "Чем вы отапливаете?", multi-select, or skip. Shown once per device when the
+  account has no heating choice and no oil data. Existing oil users are not asked.
+- Choice storage: **on the device** (`heating_types` in preferences), not in the account data. Reason: while the
+  v2 format is written, an account-level choice would be dropped on the next save. It moves into the account when
+  `heatingV3Enabled` is switched on (phase 6).
+- Settings > Отопление: the same picker, changes apply at once. In the demo the choice lasts for the session only.
+- Tab "Масло" is now "Отопление". With oil chosen it shows the oil screen. Without oil it shows
+  `HeatingPlaceholder`, which says the measuring screen comes later and keeps the choice.
+- Logging out forgets the device's choice (the next user is asked again).
+- Types: oil (ready); gas, pellets, heat pump, district heating, allocators, other (picked, "учёт скоро").
+- The sources list in the data model (phase 1) is still not written from the choice; that comes with phase 3.
 
 ### Server and rollout safety
 
