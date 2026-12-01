@@ -32,7 +32,7 @@ import app.homemeters.shared.model.Payment
 
 @Composable
 fun PaymentsScreen(section: Section, model: AppModel, dark: Boolean) {
-    val s = model.repo.state
+    val s = model.stateNow
     val acc = if (section == Section.NK) s.nk else s.rent
     val palette = sectionPalette(section, dark)
     val ink = palette.on

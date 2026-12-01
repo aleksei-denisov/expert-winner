@@ -41,7 +41,7 @@ import app.homemeters.shared.model.OilEntry
 
 @Composable
 fun OilScreen(model: AppModel, dark: Boolean) {
-    val s = model.repo.state
+    val s = model.stateNow
     val oil = s.oil
     val c = oilCalc(oil)
     val nowL = c.nowL

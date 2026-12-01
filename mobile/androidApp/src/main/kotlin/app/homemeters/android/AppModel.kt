@@ -51,6 +51,29 @@ class AppModel(
         prefs.edit { putString(PREF_THEME, mode.id) }
     }
 
+    /** True while the in-memory demo account is open (see [enterDemo]). */
+    var demo by mutableStateOf(false)
+        private set
+
+    /** Opens the demo account with sample data. Nothing is sent to or saved on the server. */
+    fun enterDemo() {
+        demo = true
+        repo.loadLocal(DemoData.state())
+        loggedIn = true
+        loading = false
+        section = app.homemeters.android.ui.Section.SUM
+        setStatus("Демо-аккаунт: изменения действуют только до выхода из демо.", "")
+    }
+
+    private fun exitDemo() {
+        demo = false
+        repo.clearLocal()
+        loggedIn = false
+        showSettings = false
+        section = app.homemeters.android.ui.Section.SUM
+        clearStatus()
+    }
+
     fun openSettings() {
         showSettings = true
     }
@@ -65,10 +88,23 @@ class AppModel(
     private var spikeConfirmPending = false
 
     init {
+        // Every state change (optimistic or after the server answers) re-renders the screens.
+        repo.onChange = { dataVersion++ }
         refresh()
     }
 
+    /**
+     * Current data for the screens. Reading [dataVersion] here makes Compose
+     * re-read the state whenever the repository changes it.
+     */
+    val stateNow: app.homemeters.shared.model.HomeState
+        get() {
+            @Suppress("UNUSED_EXPRESSION") dataVersion
+            return repo.state
+        }
+
     fun refresh() {
+        if (demo) return
         if (!repo.isLoggedIn()) {
             loggedIn = false
             loading = false
@@ -119,6 +155,10 @@ class AppModel(
 
     fun logout() {
         scope.launch {
+            if (demo) {
+                exitDemo()
+                return@launch
+            }
             repo.logout()
             loggedIn = false
             showSettings = false
@@ -157,6 +197,11 @@ class AppModel(
         mutate: (app.homemeters.shared.model.HomeState) -> app.homemeters.shared.model.HomeState,
     ) {
         scope.launch {
+            if (demo) {
+                repo.applyLocal(mutate)
+                if (onSaved != null) onSaved() else setStatus(message, "ok")
+                return@launch
+            }
             when (val r = repo.commit(message, mutate)) {
                 is CommitResult.Saved -> {
                     if (onSaved != null) onSaved() else setStatus(r.message, "ok")

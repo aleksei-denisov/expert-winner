@@ -39,7 +39,7 @@ import java.util.Locale
 
 @Composable
 fun MeterScreen(section: Section, model: AppModel, dark: Boolean) {
-    val s = model.repo.state
+    val s = model.stateNow
     val meter = if (section == Section.POWER) s.meters.power else s.meters.water
     val c = meterCalc(meter)
     val palette = sectionPalette(section, dark)
@@ -469,7 +469,7 @@ private fun androidx.compose.foundation.layout.RowScope.DigitCell(d: String, red
 }
 
 /** Local calendar date "YYYY-MM-DD" `days` ago, same clock as [Dates.today]. */
-private fun isoDaysAgo(days: Int): String {
+fun isoDaysAgo(days: Int): String {
     val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -days) }
     return String.format(
         Locale.US,

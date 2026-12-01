@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -135,6 +136,22 @@ fun LoginScreen(model: AppModel, dark: Boolean) {
                     Text(if (regMode) "Создать аккаунт" else "Войти", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+            Box(Modifier.height(8.dp))
+            GhostButton(
+                text = "Демо-аккаунт",
+                dark = dark,
+                onClick = { model.enterDemo() },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Box(Modifier.height(6.dp))
+            Text(
+                "Примерные данные за год. Ничего не отправляется на сервер и не сохраняется.",
+                color = mute,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
             Box(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 TextButton(onClick = { regMode = !regMode; error = null }) {

@@ -47,7 +47,7 @@ import app.homemeters.shared.calc.summaryCalc
 
 @Composable
 fun SummaryScreen(model: AppModel, dark: Boolean) {
-    val s = model.repo.state
+    val s = model.stateNow
     val nowK = Dates.nowK()
     val calc = summaryCalc(s, nowK)
     val palette = sectionPalette(Section.SUM, dark)
