@@ -1,6 +1,0 @@
-<resources>
-    <style name="Theme.HomeMeters" parent="android:Theme.Material.NoActionBar">
-        <!-- Dark page background (C.dPage) so dark mode has no white flash. -->
-        <item name="android:windowBackground">#FF0E0F10</item>
-    </style>
-</resources>

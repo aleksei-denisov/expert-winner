@@ -11,7 +11,10 @@
 //   GET  /api/state                           -> 200 {rev,updatedAt,data} | 404 | 401
 //   PUT  /api/state     body {rev,data}       -> 200 {rev,updatedAt}
 //                       409 if rev does not match the stored one (edited on another device)
-//                       426 if the body's format version `v` is older than the stored one
+//                       409 {error:"upgrade_required"} if the write would downgrade the
+//                       state version, or comes from a client that cannot keep it
+// A client states the highest state version it can read and write without losing
+// data in the X-State-Schema header; no header means 2.
 //
 // Token format: "<uid>.<expiresMs>.<hmac(uid:expiresMs)>" signed with the
 // SESSION_SECRET secret. Changing SESSION_SECRET logs out every device.
@@ -25,6 +28,7 @@ const BACKUP_DAYS = 90;
 const COOKIE = "session";
 const PBKDF2_ITERATIONS = 10_000; // kept low enough for the Workers free CPU limit
 const MIN_PASSWORD = 6;
+const BASE_SCHEMA = 2; // state version of clients that send no X-State-Schema header
 
 const LOGIN_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.@+-]{2,63}$/;
 
@@ -160,14 +164,14 @@ async function getState(env, uid) {
   return row ? json({ rev: row.rev, updatedAt: row.updated_at, data: JSON.parse(row.data) }) : json({ error: "empty" }, 404);
 }
 
-// Format version of a stored state document; documents without `v` are version 2.
-function stateVersion(text) {
-  try {
-    const v = JSON.parse(text).v;
-    return Number.isInteger(v) ? v : 2;
-  } catch {
-    return 2;
-  }
+// Version of a state object: data.v, or the base version when it is absent.
+const stateVersion = (data) => (Number.isInteger(data?.v) ? data.v : BASE_SCHEMA);
+
+// Highest state version the client can save without dropping fields. Old clients
+// echo data.v back even after losing newer fields, so data.v alone proves nothing.
+function clientSchema(request) {
+  const n = Number(request.headers.get("x-state-schema"));
+  return Number.isInteger(n) && n > BASE_SCHEMA ? n : BASE_SCHEMA;
 }
 
 async function putState(request, env, uid) {
@@ -178,21 +182,38 @@ async function putState(request, env, uid) {
   if (!body || typeof body.data !== "object" || body.data === null || !Number.isInteger(body.rev))
     return json({ error: "expected {rev:int, data:object}" }, 400);
 
-  const current = await env.DB.prepare("SELECT rev, data FROM state WHERE user_id = ?").bind(uid).first();
+  const current = await env.DB.prepare("SELECT rev, updated_at, data FROM state WHERE user_id = ?").bind(uid).first();
   const currentRev = current ? current.rev : 0;
-  // An app that knows an older state format must not overwrite a newer one: it would silently
-  // drop the fields it does not know. Refuse with 426 (Upgrade Required) before anything else.
-  const storedV = current ? stateVersion(current.data) : 0;
-  const incomingV = Number.isInteger(body.data.v) ? body.data.v : 2;
-  if (incomingV < storedV) return json({ error: "outdated app", storedV }, 426);
   if (body.rev !== currentRev) return json({ error: "conflict", rev: currentRev }, 409);
+
+  const version = stateVersion(body.data);
+  const storedVersion = current ? stateVersion(JSON.parse(current.data)) : BASE_SCHEMA;
+  const schema = clientSchema(request);
+  // 409 on purpose: existing clients reload the fresh state on it and overwrite nothing.
+  if (version < storedVersion || schema < storedVersion || version > schema)
+    return json({ error: "upgrade_required", rev: currentRev, v: storedVersion }, 409);
+
+  // Keep the last state of the old version before upgrading. The daily backup is not
+  // enough: it is overwritten by every save of the same day. If this fails, nothing is written.
+  if (current && version > storedVersion) {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO snapshots (user_id, v, rev, updated_at, data) VALUES (?, ?, ?, ?, ?)",
+    ).bind(uid, storedVersion, current.rev, current.updated_at, current.data).run();
+  }
 
   const next = { rev: currentRev + 1, updatedAt: new Date().toISOString(), data: body.data };
   const dataJson = JSON.stringify(next.data);
-  await env.DB.prepare(
-    "INSERT INTO state (user_id, rev, updated_at, data) VALUES (?, ?, ?, ?) " +
-    "ON CONFLICT(user_id) DO UPDATE SET rev = excluded.rev, updated_at = excluded.updated_at, data = excluded.data",
-  ).bind(uid, next.rev, next.updatedAt, dataJson).run();
+  // The rev condition is part of the write, so of two simultaneous saves only one wins.
+  const write = current
+    ? env.DB.prepare("UPDATE state SET rev = ?, updated_at = ?, data = ? WHERE user_id = ? AND rev = ?")
+        .bind(next.rev, next.updatedAt, dataJson, uid, currentRev)
+    : env.DB.prepare("INSERT INTO state (user_id, rev, updated_at, data) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING")
+        .bind(uid, next.rev, next.updatedAt, dataJson);
+  const { meta } = await write.run();
+  if (!meta.changes) {
+    const row = await env.DB.prepare("SELECT rev FROM state WHERE user_id = ?").bind(uid).first();
+    return json({ error: "conflict", rev: row ? row.rev : 0 }, 409);
+  }
 
   const day = next.updatedAt.slice(0, 10);
   await env.DB.prepare(
