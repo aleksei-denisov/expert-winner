@@ -1,6 +1,6 @@
 # Heating: plan for supporting more than oil
 
-Status: **plan, not implemented.** Written to be used for the Android work and, later, for updating the
+Status: **heating not implemented; the server guard (section 3) is in `src/index.js`.** Written to be used for the Android work and, later, for updating the
 web app by hand. Region: Germany (Brennwert, Abschlag, Nebenkosten, Heizkostenverteiler).
 
 ## 1. Decisions taken
@@ -51,16 +51,23 @@ Nebenkosten), `kwhPerUnit` (energy content of one unit, used for comparing fuels
 `entries`: a list of `{d, cm}` (dipstick) or `{d, l, eur}` (fill-up).
 
 **meter**: the existing meter fields (`unit`, `price`, `priceUnit`, `base`, `norm`, `abs`, `readings`),
-plus `kwhPerUnit` and optional `heat`: `{unit, readings}` for the heat-meter output (heat pump).
+plus `kwhPerUnit`, `priceBasis` (`"unit"` or `"kwh"`, default `"unit"`; natural gas defaults to `"kwh"`
+because German tariffs are per kWh) and optional `heat`: `{unit, readings}` for the heat-meter output (heat pump).
+A heat pump needs its own electricity meter in version 1: readings of the household meter would count the same
+electricity twice.
 
-**delivery**: `unit` ("kg", "t" or "Rm"), `deliveries`: `{d, amount, eur}`, `checks`: `{d, amount}` (optional stock).
+Every source also has `efficiency` (heat out per energy in; default 0.90 for fuels, 1.0 for district heating,
+unused for allocators and for a heat pump, which uses the JAZ).
+
+**delivery**: `unit` ("kg", "t" or "Rm"; `kwhPerUnit` defaults to 4.8, 4800 and 1900), `deliveries`: `{d, amount, eur}`, `checks`: `{d, amount}` (optional stock).
 
 **units**: `readings`: `{d, units}` (sum over all radiators), `statements`: `{d, periodFrom, periodTo, units, eur}`
 from the yearly Abrechnung, `unitPrice` (€ per unit; derived from the latest statement, editable).
 
 ### Migration from version 2
 
-- v2 has `oil` and no `heating`. If `oil.entries` is non-empty, or the tank size or height was changed, create
+- v2 has `oil` and no `heating`. If `oil.entries` is non-empty, the tank size or height was changed, or
+  `oil.nk` is set, create
   one source `{id:"oil", type:"oil", engine:"tank", ...oil}`. Otherwise `sources` is empty, which means the
   user has not chosen a heating type yet (onboarding is shown).
 - The `oil` field is not written any more in v3.
@@ -68,14 +75,22 @@ from the yearly Abrechnung, `unitPrice` (€ per unit; derived from the latest s
 
 ### Server and rollout safety
 
-- The Android app drops fields it does not know when it saves, and an old client that writes v2 would erase
-  `heating`. So: **the worker should reject a PUT whose `v` is lower than the stored `v`** (HTTP 409 with a clear
-  message). This needs a worker deploy.
-- The debug build currently talks to the **production** server. Until the web app is updated, real accounts
-  must keep writing v2. Plan: a switch `heatingV3Enabled` (default **off**). While off, real accounts behave as
-  today (oil only, v2). The demo account is in-memory and always uses v3, so every new heating type can be tried
-  there without touching real data. Turn the switch on only after the web app is updated and deployed.
-- Daily backups already exist (`backups` table, 90 days). Check one exists before the first v3 write.
+- Rejecting a lower `v` is **not enough**. An old Android app reads v3, keeps `v: 3` (a declared field), drops
+  `heating` (unknown) and fills `oil` with defaults; its next save passes a `v` check and erases the sources.
+- So each client sends `X-State-Schema: <n>` on `PUT /api/state`: the highest version it can save without
+  losing data. No header means 2.
+- The worker answers HTTP 409 `{"error":"upgrade_required","rev":…,"v":<stored v>}` if `data.v` is lower than
+  the stored `v`, the schema is lower than the stored `v`, or `data.v` is higher than the schema.
+  Old clients treat any 409 as "changed on another device": they reload and overwrite nothing.
+- Before the first write that raises `v`, the worker copies the old state to the `snapshots` table
+  (`migrations/0002_snapshots.sql`, never cleaned up). The daily backup is not enough, because every save of
+  the same day overwrites it. Without the table the upgrade fails and the old state stays.
+- A client sends `X-State-Schema: 3` only once its model keeps all of `heating`, including unknown source
+  types and fields.
+- The Android debug build currently talks to the **production** server. Until the web app is updated, real
+  accounts must keep writing v2. Plan: a switch `heatingV3Enabled` (default **off**). While off, real accounts
+  behave as today (oil only, v2). The demo account is in-memory and always uses v3, so every new heating type
+  can be tried there without touching real data. Turn the switch on only after the web app is updated and deployed.
 
 ## 4. Onboarding and interface
 
@@ -113,8 +128,9 @@ estimates in the interface.
 ### 5.2 Tank and meter engines
 
 - **tank:** unchanged from `oilCalc`, with `unit` and `kwhPerUnit` added. Price per unit is the last fill-up price.
-- **meter:** unchanged from `meterCalc`. Energy is `usage × kwhPerUnit`. Cost is `usage × price`, plus the base
-  price share, by the same rule `meterCalc` already uses.
+- **meter:** usage as in `meterCalc`. Energy is `usage × kwhPerUnit`. Cost is `usage × price` when
+  `priceBasis` is `"unit"` and `energy × price` when it is `"kwh"`, plus the base price share, by the same rule
+  `meterCalc` already uses.
 - **Heat pump efficiency (JAZ):** `heat delivered / electricity used` over the same period, only when both
   readings exist.
 
@@ -122,7 +138,8 @@ estimates in the interface.
 
 - With stock checks: the same logic as the tank (level at the start plus deliveries minus level at the end).
 - Without checks: consumption between two deliveries is estimated as the **earlier delivery's amount**,
-  assuming the store was refilled to the same level each time. Price is the weighted average over deliveries.
+  assuming the store was refilled to the same level each time. Price is the weighted average over deliveries that have a
+  price.
 - The last, still open period is shown as "so far", not extrapolated.
 
 ### 5.4 Units engine (radiator allocators)
@@ -160,36 +177,56 @@ Gas and district heating vectors are taken from `meterCalc` output once the unit
 - **shared/calc:** generalise `OilCalc.kt`; add `DeliveryCalc.kt`, `UnitsCalc.kt`, `HeatingSummary.kt`;
   `SummaryCalc.kt` sums all sources for the heating floor.
 - **shared/repo:** v2/v3 migration, the `heatingV3Enabled` switch, a write guard.
+- **shared/net:** `HomeApi.kt` sends `X-State-Schema` and tells `upgrade_required` apart from a `rev` conflict.
 - **androidApp:** `AppModel` (selected source, onboarding state, actions per engine); a heating screen that
   replaces the oil screen; an onboarding screen; heating section in Settings; demo picker; heroes per type.
 - **Tests:** Kotlin unit tests with the vectors above; migration tests.
 
 ## 8. Web app update (for later, by hand)
 
-Places in `public/index.html` that deal with oil (approximate lines; they move):
+All in `public/index.html`.
 
-- `oilCalc` (~301): generalise as in 5.2; add the delivery and units engines.
-- `oilView` (~404) and `oilBind` (~549): replace with a heating view that works per source, with the source switch.
-- Nebenkosten tracking (~492) and the monthly summary (~579): sum all sources.
-- State loading: add the v2 to v3 migration (section 3) and write v3.
-- Make sure unknown fields are kept when saving (do not rebuild the state object field by field).
-- Then regenerate fixtures with `node tools/make_fixtures.mjs` and extend the Kotlin parity tests.
-- Worker `src/index.js`: add the "reject lower `v`" guard. Deploy the worker, web app and Android build together,
-  then turn on `heatingV3Enabled` in the Android app.
-- README: describe the new heating types and the onboarding.
+**State and sync**
+- Put the v2 to v3 migration (section 3) in `norm()`: build `heating.sources`, delete `S.oil`, set `v = 3`.
+  It must be safe to run repeatedly. Stop `norm()` from recreating `S.oil`.
+- Change the embedded default state (`<script id="state">`) to v3.
+- Send `X-State-Schema: 3` in `api()`. On 409 `upgrade_required`, ask the user to reload the page.
+- Unknown fields are already kept when saving. Keep it that way (do not rebuild the state field by field).
+
+**Calculations**
+- `oilCalc()` becomes `tankCalc(source)`; add the delivery and units engines; add `priceBasis` to the meter engine.
+- `summaryCalc` and the Nebenkosten block in `payView` sum all sources, handling `nk` per source as today.
+
+**Interface**
+- `oilView` and `oilBind` become a heating view per source, with the source switch. Mutations must find the
+  source by `id` and cope with it having been removed on another device.
+- `meterView` and `meterBind` are tied to `S.meters[id]`; make them accept any meter-like source.
+- Update what assumes oil: `WNAME`, `NAV`, `ORDER`, `via`, `basis()`, chart titles and notes. Keep `oil` as the
+  internal category key, so `#oil` and the colours still work.
+- Escape source names with `esc()`.
+- Onboarding and the Settings section (section 4).
+
+**Tests and docs**
+- `tools/make_fixtures.mjs` needs code changes, not only a rerun: it calls `oilCalc()`, uses v2 states and cuts
+  code out of the page by text markers. Then extend the Kotlin parity tests.
+- README: describe the new heating types and the onboarding. `AGENTS.md` is out of date (KV, `APP_PASSWORD`).
 
 ## 9. Phases
 
-1. **Foundation:** model, migration, switch, guard, tests. Oil behaves as before. *Done when:* existing tests pass
-   and migration tests pass.
+0. **Server guard** (done in the repo): version guard, snapshot, atomic write. To release: apply
+   `0002_snapshots.sql` to D1, then merge to `main`. All data is still v2, so current clients are unaffected.
+1. **Foundation (Android):** model, migration, switch, `X-State-Schema`, handling of `upgrade_required`, tests.
+   Oil behaves as before. *Done when:* existing tests pass and migration tests pass.
 2. **Onboarding and settings:** type picker, dynamic labels, demo picker.
 3. **Meter and delivery engines:** gas, heat pump (with JAZ), district heating, other, pellets.
 4. **Allocators (units engine):** readings, statements, price per unit, forecast.
 5. **Polish:** per-type heroes and animation, comparison figure, README.
-6. **Web update and release:** done by you with section 8; then switch on `heatingV3Enabled`.
+6. **Web update:** done by you with section 8. It is deployed with the worker (one project).
+7. **Switch on** `heatingV3Enabled`.
 
 ## 10. Open items
 
 - Per-radiator readings for allocators (v1 sums all radiators).
 - Wood, coal, LPG and direct electric (the engines already exist).
+- Heat pump on the household meter (version 1 requires a separate meter).
 - Degree-day comparison and automatic import.
