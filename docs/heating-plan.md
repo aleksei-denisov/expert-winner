@@ -82,8 +82,10 @@ from the yearly Abrechnung, `unitPrice` (€ per unit; derived from the latest s
 - `StateRepository(heatingV3Enabled = false)`: off means the v2 format is written exactly as before.
 - **Deviation from section 3:** a v3 document still carries the `oil` field next to `heating`, so the web app
   keeps working on v3 documents. `oil` is dropped only once the web app reads `heating`.
-- Server: `PUT /api/state` answers **426** if the body's `v` is older than the stored one. The app shows
-  "Это приложение старое …" and does not overwrite the data. Needs a worker deploy.
+- Server: the guard merged from PR #3 (`src/index.js`, with `migrations/0002_snapshots.sql`) refuses writes that
+  would downgrade the state, answering **409 `upgrade_required`**, and keeps a snapshot before upgrading. It replaces
+  the earlier 426 guard. TODO: the app does not read `upgrade_required` yet (it treats 409 as a normal conflict), and it
+  does not send the `X-State-Schema` header yet. Both are needed before `heatingV3Enabled` is switched on.
 - Tests: `HeatingMigrationTest` (8 cases) and the existing `CalcParityTest` (3 cases) pass.
 
 ### Phase 2 as built
