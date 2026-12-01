@@ -24,6 +24,8 @@ data class HomeState(
     val oil: Oil = Oil(),
     val nk: PaymentAccount = PaymentAccount(),
     val rent: PaymentAccount = PaymentAccount(),
+    /** State version 3: all heating sources. Phase 1 mirrors `oil` here; see HeatingMigration.kt. */
+    val heating: Heating = Heating(),
 )
 
 @Serializable
@@ -107,6 +109,30 @@ data class Payment(
  * either from the server or via the one-time LEGACY_LOGIN migration.
  */
 fun defaultState() = HomeState()
+
+/** Heating sources (state version 3, docs/heating-plan.md). */
+@Serializable
+data class Heating(
+    val sources: List<HeatingSource> = emptyList(),
+)
+
+/**
+ * One heating source. Phase 1 only uses the `tank` engine (oil); other engines come later.
+ * The tank fields mirror [Oil].
+ */
+@Serializable
+data class HeatingSource(
+    val id: String,
+    val type: String,
+    val engine: String = "tank",
+    val name: String = "",
+    val nk: Boolean = false,
+    val kwhPerUnit: Double = 0.0,
+    val unit: String = "l",
+    val tankL: Double = 3000.0,
+    val heightCm: Double = 150.0,
+    val entries: List<OilEntry> = emptyList(),
+)
 
 /** Shared JSON settings: keep parity with what the web app writes. */
 val HomeJson: Json = Json {
