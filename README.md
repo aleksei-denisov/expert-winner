@@ -123,6 +123,7 @@ npx wrangler d1 migrations apply home-meters --remote
   работать на любом JDK (17, 21, …).
 - Тесты общей логики (сверка расчётов с веб-версией):
   `cd mobile && ./gradlew :shared:jvmTest`.
+- `node tools/test_web_migration.mjs` проверяет миграцию состояния v2 → v3 в веб-версии (флаг `HEATING_V3` выключен).
 - `tools/make_fixtures.mjs` вынимает расчётный код из `public/index.html`, прогоняет
   его на тестовых данных и сохраняет результат в фикстуры — так Kotlin-версия
   доказуемо считает те же числа, что и сайт. После изменения формул в вебе

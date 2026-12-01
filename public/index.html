@@ -259,6 +259,36 @@ const IC = {
 };
 const icon = (k,label) => `<svg class="i" viewBox="0 0 24 24" ${label?`role="img" aria-label="${label}"`:'aria-hidden="true"'}>${IC[k]}</svg>`;
 
+/* Heating (docs/heating-plan.md, section 3): state v3 adds heating.sources.
+   HEATING_V3 stays false until the web app, the Android app and the worker are all deployed (plan, phase 7).
+   While it is false the web writes v2, exactly as before, and sends X-State-Schema: 2. */
+const HEATING_V3 = false;
+const SCHEMA = HEATING_V3 ? 3 : 2;
+// Brings the state to the shape this build uses. Safe to run more than once.
+// Android writes v3 with the oil tank in heating.sources[0] AND in `oil`; the tank data in the source wins.
+function migrateHeating(S, enabled){
+  if (S.heating && Array.isArray(S.heating.sources)){
+    const o = S.heating.sources.find(x => x.type === 'oil' && x.engine === 'tank');
+    if (o) S.oil = {...S.oil, tankL:o.tankL, heightCm:o.heightCm, nk:!!o.nk, entries:o.entries || []};
+  }
+  if (!enabled) return;
+  S.heating = S.heating || {sources:[]};
+  S.heating.sources = S.heating.sources || [];
+  if (!S.heating.sources.some(x => x.type === 'oil' && x.engine === 'tank')) {
+    const O = S.oil;
+    const hasData = (O.entries||[]).length || O.nk || (O.tankL ?? 3000) !== 3000 || (O.heightCm ?? 150) !== 150;
+    if (hasData) S.heating.sources.unshift({id:'oil', type:'oil', engine:'tank', name:'Масло', nk:!!O.nk, unit:'l',
+      tankL:O.tankL, heightCm:O.heightCm, entries:O.entries || []});
+  }
+  S.v = 3;
+}
+// Keeps the oil source equal to `oil` before a save (the screens still edit `oil`).
+function syncHeating(S){
+  if (!HEATING_V3 || !S.heating) return;
+  const o = S.heating.sources.find(x => x.type === 'oil' && x.engine === 'tank');
+  if (o) Object.assign(o, {tankL:S.oil.tankL, heightCm:S.oil.heightCm, nk:!!S.oil.nk, entries:S.oil.entries});
+}
+
 function norm(){
   S.meters = S.meters || {};
   S.meters.power = S.meters.power || {name:'Электричество',unit:'кВт·ч',price:0,priceUnit:'ct',base:0,norm:0,abs:0,nk:false,readings:[]};
@@ -266,6 +296,7 @@ function norm(){
   S.oil = S.oil || {tankL:3000,heightCm:150,nk:false,entries:[]};
   S.nk = S.nk || {monthly:0,payments:[]};
   S.rent = S.rent || {monthly:0,payments:[]};
+  migrateHeating(S, HEATING_V3);
 }
 
 /* ---------- calculations (unchanged logic) ---------- */
@@ -698,7 +729,7 @@ const getToken=()=>{try{return localStorage.getItem(TOKEN_KEY)}catch(e){return n
 const setToken=t=>{try{t?localStorage.setItem(TOKEN_KEY,t):localStorage.removeItem(TOKEN_KEY)}catch(e){}};
 const authHeaders=()=>{const t=getToken();return t?{Authorization:'Bearer '+t}:{};};
 async function api(method, body){
-  const r = await fetch('/api/state', {method, credentials:'same-origin', headers:{'Content-Type':'application/json',...authHeaders()}, body: body?JSON.stringify(body):undefined});
+  const r = await fetch('/api/state', {method, credentials:'same-origin', headers:{'Content-Type':'application/json','X-State-Schema':String(SCHEMA),...authHeaders()}, body: body?JSON.stringify(body):undefined});
   if (r.status===401) { setToken(null); showLogin(); throw new Error('401'); }
   return r;
 }
@@ -720,7 +751,13 @@ window.addEventListener('beforeunload',e=>{
 async function push(msg, mutate, action){
   setStatus('Сохраняю…');
   try{
+    syncHeating(S);
     let r = await api('PUT', {rev: REV, data: S});
+    if (r.status===409 && (await r.clone().json().catch(()=>({}))).error==='upgrade_required'){
+      // a newer state than this app can save: never overwrite it, ask for an update
+      setStatus('Это приложение старое: данные на сервере новее. Обновите страницу, чтобы продолжить.','err');
+      return;
+    }
     if (r.status===409 && mutate){            // changed on another device: take fresh data, re-apply this change once
       const g = await api('GET'); const j = await g.json(); S=j.data; REV=j.rev; norm(); mutate(); render();
       r = await api('PUT', {rev: REV, data: S});
