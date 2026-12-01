@@ -1,6 +1,10 @@
 package app.homemeters.android.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,11 +56,19 @@ fun BarChart(
     val chartHeight = 200.dp
     val labelHeight = 18.dp
 
+    // Bars grow from the baseline each time the data changes.
+    val reduced = rememberReducedMotion()
+    val grow = remember(labels, series) { Animatable(0f) }
+    LaunchedEffect(labels, series) {
+        grow.animateTo(1f, tween(durationMillis = motionMs(reduced, 800), easing = AppEase))
+    }
+
     Canvas(
         Modifier
             .fillMaxWidth()
             .height(chartHeight + labelHeight),
     ) {
+        val g = grow.value
         val chartH = size.height - labelHeight.toPx()
         val leftPad = 8.dp.toPx()
         val plotW = size.width - leftPad
@@ -78,7 +90,7 @@ fun BarChart(
                 series.forEach { s ->
                     val v = s.values[i]
                     if (v > 0) {
-                        val h = (v / maxY * chartH).toFloat()
+                        val h = (v / maxY * chartH).toFloat() * g
                         drawRoundRect(
                             color = s.color,
                             topLeft = Offset(x0, yTop - h),
@@ -91,7 +103,7 @@ fun BarChart(
             } else {
                 val v = series.first().values[i]
                 val fc = series.first().forecast?.get(i) ?: false
-                val h = (v / maxY * chartH).toFloat()
+                val h = (v / maxY * chartH).toFloat() * g
                 if (fc) {
                     drawRoundRect(
                         color = barColor,

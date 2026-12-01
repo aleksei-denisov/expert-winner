@@ -37,6 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 
 /** Labeled text field used by all forms (mirrors .field). */
 @Composable
@@ -179,16 +183,20 @@ fun PrimaryButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, label = "pressPrimary")
     Button(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = src,
         shape = RoundedCornerShape(999.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (dark) C.dPlateInk else C.plateInk,
             contentColor = if (dark) C.dPlate else C.plate,
             disabledContainerColor = (if (dark) C.dPlateInk else C.plateInk).copy(alpha = 0.6f),
         ),
-        modifier = modifier.height(56.dp),
+        modifier = modifier.height(56.dp).graphicsLayer { scaleX = scale; scaleY = scale },
     ) {
         Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -197,13 +205,17 @@ fun PrimaryButton(
 /** Ghost outline button (web .btn.ghost). */
 @Composable
 fun GhostButton(text: String, dark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, label = "pressGhost")
     OutlinedButton(
         onClick = onClick,
+        interactionSource = src,
         shape = RoundedCornerShape(999.dp),
         colors = ButtonDefaults.outlinedButtonColors(
             contentColor = if (dark) C.dPlateInk else C.plateInk,
         ),
-        modifier = modifier.height(48.dp),
+        modifier = modifier.height(48.dp).graphicsLayer { scaleX = scale; scaleY = scale },
     ) {
         Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }

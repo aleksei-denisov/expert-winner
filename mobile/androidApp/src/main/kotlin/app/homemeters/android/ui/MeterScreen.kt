@@ -1,5 +1,12 @@
 package app.homemeters.android.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -464,7 +471,23 @@ private fun androidx.compose.foundation.layout.RowScope.DigitCell(d: String, red
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(d, color = Color.White, fontFamily = Unbounded, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        // Digits roll like a mechanical counter when the reading changes.
+        val reduced = rememberReducedMotion()
+        AnimatedContent(
+            targetState = d,
+            transitionSpec = {
+                (
+                    slideInVertically(tween(motionMs(reduced, 380), easing = AppEase)) { it } +
+                        fadeIn(tween(motionMs(reduced, 380)))
+                    ).togetherWith(
+                    slideOutVertically(tween(motionMs(reduced, 380), easing = AppEase)) { -it } +
+                        fadeOut(tween(motionMs(reduced, 260))),
+                )
+            },
+            label = "odometerDigit",
+        ) { digit ->
+            Text(digit, color = Color.White, fontFamily = Unbounded, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 

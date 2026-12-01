@@ -33,6 +33,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -54,6 +58,11 @@ fun LoginScreen(model: AppModel, dark: Boolean) {
     val mute = if (dark) C.dPlateMute else C.plateMute
     val bad = if (dark) C.dBad else C.bad
 
+    // The card rises into place on first show.
+    val reduced = rememberReducedMotion()
+    val appear = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(motionMs(reduced, 620), easing = AppEase)) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -66,6 +75,10 @@ fun LoginScreen(model: AppModel, dark: Boolean) {
         Column(
             Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = appear.value
+                    translationY = (1f - appear.value) * 24.dp.toPx()
+                }
                 .background(plate, RoundedCornerShape(8.dp))
                 .padding(20.dp),
         ) {

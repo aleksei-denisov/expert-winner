@@ -1,6 +1,11 @@
 package app.homemeters.android.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,9 +69,17 @@ fun Plate(
     title: String? = null,
     content: @Composable () -> Unit,
 ) {
+    // Plates fade in and rise a little the first time they appear.
+    val reduced = rememberReducedMotion()
+    val appear = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(motionMs(reduced, 480), easing = AppEase)) }
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                alpha = appear.value
+                translationY = (1f - appear.value) * 14.dp.toPx()
+            }
             .background(if (dark) C.dPlate else C.plate, RoundedCornerShape(8.dp))
             .padding(16.dp),
     ) {

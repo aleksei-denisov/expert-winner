@@ -14,6 +14,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -32,7 +38,10 @@ import app.homemeters.android.ui.SettingsScreen
 import app.homemeters.android.ui.Section
 import app.homemeters.android.ui.StatusBar
 import app.homemeters.android.ui.SummaryScreen
+import app.homemeters.android.ui.AppEase
 import app.homemeters.android.ui.appDark
+import app.homemeters.android.ui.motionMs
+import app.homemeters.android.ui.rememberReducedMotion
 import app.homemeters.android.ui.sectionPalette
 import app.homemeters.shared.net.HomeApi
 import app.homemeters.shared.repo.StateRepository
@@ -91,24 +100,41 @@ fun HomeMetersApp(model: AppModel) {
             }
         } else {
             Column(Modifier.weight(1f).fillMaxSize().background(if (dark) C.dPage else C.tintSum)) {
+                // Sections and settings cross-fade with a short horizontal drift.
+                val reduced = rememberReducedMotion()
+                val screenKey = if (model.showSettings) "settings" else section.id
                 Box(Modifier.weight(1f)) {
-                    if (model.showSettings) {
-                        SettingsScreen(model, dark)
-                    } else {
-                        when (section) {
-                            Section.SUM -> SummaryScreen(model, dark)
-                            Section.POWER -> MeterScreen(Section.POWER, model, dark)
-                            Section.WATER -> MeterScreen(Section.WATER, model, dark)
-                            Section.OIL -> OilScreen(model, dark)
-                            Section.RENT -> PaymentsScreen(Section.RENT, model, dark)
-                            Section.NK -> PaymentsScreen(Section.NK, model, dark)
+                    AnimatedContent(
+                        targetState = screenKey,
+                        transitionSpec = {
+                            (
+                                fadeIn(tween(motionMs(reduced, 320), easing = AppEase)) +
+                                    slideInHorizontally(tween(motionMs(reduced, 360), easing = AppEase)) { it / 10 }
+                                ).togetherWith(fadeOut(tween(motionMs(reduced, 180))))
+                        },
+                        label = "screen",
+                    ) { key ->
+                        Box(Modifier.fillMaxSize()) {
+                            if (key == "settings") {
+                                SettingsScreen(model, dark)
+                            } else {
+                                val shown = Section.byId(key)
+                                when (shown) {
+                                    Section.SUM -> SummaryScreen(model, dark)
+                                    Section.POWER -> MeterScreen(Section.POWER, model, dark)
+                                    Section.WATER -> MeterScreen(Section.WATER, model, dark)
+                                    Section.OIL -> OilScreen(model, dark)
+                                    Section.RENT -> PaymentsScreen(Section.RENT, model, dark)
+                                    Section.NK -> PaymentsScreen(Section.NK, model, dark)
+                                }
+                                SettingsButton(
+                                    section = shown,
+                                    dark = dark,
+                                    modifier = Modifier.align(Alignment.TopEnd),
+                                    onClick = { model.openSettings() },
+                                )
+                            }
                         }
-                        SettingsButton(
-                            section = section,
-                            dark = dark,
-                            modifier = Modifier.align(Alignment.TopEnd),
-                            onClick = { model.openSettings() },
-                        )
                     }
                 }
                 if (!model.showSettings) {
