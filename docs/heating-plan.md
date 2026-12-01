@@ -53,8 +53,10 @@ Nebenkosten), `kwhPerUnit` (energy content of one unit, used for comparing fuels
 **meter**: the existing meter fields (`unit`, `price`, `priceUnit`, `base`, `norm`, `abs`, `readings`),
 plus `kwhPerUnit`, `priceBasis` (`"unit"` or `"kwh"`, default `"unit"`; natural gas defaults to `"kwh"`
 because German tariffs are per kWh) and optional `heat`: `{unit, readings}` for the heat-meter output (heat pump).
-A heat pump needs its own electricity meter in version 1: readings of the household meter would count the same
-electricity twice.
+**Heat pump meter.** A heat pump has its own electricity meter by default. If it has none, the optional field
+`sharedMeter: true` (default `false`) says that it runs on the household meter (`meters.power`). Then the source
+keeps no electricity `readings`, `price`, `base` or `abs` of its own, its `nk` follows `meters.power.nk`, and it
+may have `assumedJaz` and `householdKwhYear` (household use per year without the heat pump). See section 5.2.
 
 Every source also has `efficiency` (heat out per energy in; default 0.90 for fuels, 1.0 for district heating,
 unused for allocators and for a heat pump, which uses the JAZ).
@@ -97,8 +99,10 @@ from the yearly Abrechnung, `unitPrice` (€ per unit; derived from the latest s
 - **First run (no sources):** "Чем вы отапливаете?" with cards: Масло, Газ, Пеллеты, Тепловой насос,
   Центральное отопление (Fernwärme), Счётчики на радиаторах, Другое, Пропустить. Multiple choices allowed.
   Then a short setup per source with defaults (tank size and height; kWh per m³; tariff; first reading).
+  For a heat pump, ask "Есть отдельный счётчик?"; if not, set `sharedMeter` and offer the two optional values.
 - **Existing oil users:** no question; they keep their oil source.
-- **Settings > Отопление:** add, rename, remove sources; change `kwhPerUnit`.
+- **Settings > Отопление:** add, rename, remove sources; change `kwhPerUnit`; for a heat pump,
+  switch between its own and the household meter.
 - **Navigation:** the "Масло" tab becomes "Отопление". With more than one source, a switch at the top of the
   screen (like Аренда / Nebenkosten) selects the source. The colour stays rust (the design system keeps one
   colour per category); the deep link `#oil` stays.
@@ -132,7 +136,19 @@ estimates in the interface.
   `priceBasis` is `"unit"` and `energy × price` when it is `"kwh"`, plus the base price share, by the same rule
   `meterCalc` already uses.
 - **Heat pump efficiency (JAZ):** `heat delivered / electricity used` over the same period, only when both
-  readings exist.
+  readings exist and the heat pump has its own meter.
+- **Heat pump on the household meter** (`sharedMeter`): its electricity is an estimate, taken from the first
+  method that has data:
+  1. heat-meter readings and `assumedJaz`: `heat / assumedJaz`;
+  2. `householdKwhYear`: `household usage - householdKwhYear × days / 365`, per period;
+  3. neither: no separate figure; the screen says the heating is included in Свет.
+
+  The estimate is never below 0 or above the household usage of the same period, and is labelled as an estimate.
+  Cost is `estimate × price of meters.power`; the base price stays with Свет. No JAZ is shown, because it cannot
+  be measured this way. Method 2 treats household use as even over the year, so seasonal changes in it appear
+  as heating.
+- **No double counting:** in the House and the monthly summary, the heating share of a shared meter is moved from
+  Свет to heating. The total stays the same.
 
 ### 5.3 Delivery engine (pellets)
 
@@ -165,6 +181,9 @@ estimates in the interface.
 | units | Readings 2025-10-01 = 120, 2026-01-01 = 480; unitPrice 0.85 | used 360 units over 92 days = 3.913 per day; cost 306.00 € |
 | delivery (no checks) | Deliveries 2024-10-05: 3,000 kg for 780 €; 2025-10-01: 3,200 kg | period 361 days; consumption 3,000 kg = 8.31 kg per day; cost 780 € at 0.26 €/kg |
 | heat pump | Electricity difference 3,000 kWh; heat-meter difference 11,400 kWh | JAZ 3.8 |
+| shared meter, heat readings | Heat difference 11,400 kWh; assumedJaz 3.8; household difference 6,500 kWh | heat pump 3,000 kWh, Свет keeps 3,500 kWh |
+| shared meter, baseline | 365 days; household difference 6,500 kWh; householdKwhYear 3,500 | heat pump 3,000 kWh, Свет keeps 3,500 kWh |
+| shared meter, low use | 365 days; household difference 3,000 kWh; householdKwhYear 3,500 | heat pump 0 kWh, Свет keeps 3,000 kWh |
 | tank | Existing oil fixtures | unchanged results |
 | migration | v2 with oil entries | one `oil` source with identical entries; no data lost |
 | migration | v2 with default empty oil | `sources` empty |
@@ -196,6 +215,7 @@ All in `public/index.html`.
 **Calculations**
 - `oilCalc()` becomes `tankCalc(source)`; add the delivery and units engines; add `priceBasis` to the meter engine.
 - `summaryCalc` and the Nebenkosten block in `payView` sum all sources, handling `nk` per source as today.
+  For a shared-meter heat pump, move its share from `power` to heating (section 5.2) instead of adding it.
 
 **Interface**
 - `oilView` and `oilBind` become a heating view per source, with the source switch. Mutations must find the
@@ -228,5 +248,4 @@ All in `public/index.html`.
 
 - Per-radiator readings for allocators (v1 sums all radiators).
 - Wood, coal, LPG and direct electric (the engines already exist).
-- Heat pump on the household meter (version 1 requires a separate meter).
 - Degree-day comparison and automatic import.
