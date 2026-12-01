@@ -134,9 +134,10 @@ fun HeroBand(
     dark: Boolean,
     subtitle: String? = null,
     title: String? = null,
+    colors: SectionPalette? = null,
     content: @Composable () -> Unit = {},
 ) {
-    val palette = sectionPalette(section, dark)
+    val palette = colors ?: sectionPalette(section, dark)
     Column(
         Modifier
             .fillMaxWidth()

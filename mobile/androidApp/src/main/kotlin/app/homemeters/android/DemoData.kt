@@ -8,7 +8,12 @@ import app.homemeters.shared.model.Oil
 import app.homemeters.shared.model.OilEntry
 import app.homemeters.shared.model.Payment
 import app.homemeters.shared.model.PaymentAccount
+import app.homemeters.shared.model.Delivery
+import app.homemeters.shared.model.Heating
+import app.homemeters.shared.model.HeatingSource
 import app.homemeters.shared.model.Reading
+import app.homemeters.shared.model.StockCheck
+import app.homemeters.shared.model.UnitStatement
 import java.util.Calendar
 import java.util.Locale
 
@@ -20,6 +25,7 @@ import java.util.Locale
 object DemoData {
 
     fun state(): HomeState = HomeState(
+        heating = Heating(sources = demoSources()),
         meters = Meters(
             power = Meter(
                 name = "Электричество",
@@ -77,6 +83,50 @@ object DemoData {
             payments = listOf(
                 Payment(d = isoDaysAgo(60), eur = 210.0, note = "Vorauszahlung"),
                 Payment(d = isoDaysAgo(30), eur = 210.0, note = "Vorauszahlung"),
+            ),
+        ),
+    )
+
+    /**
+     * Sample sources for every heating type, so each measuring screen can be tried in the demo.
+     * They sit next to the oil data (the demo heats with oil until the user picks another type).
+     */
+    private fun demoSources(): List<HeatingSource> = listOf(
+        HeatingSource(
+            id = "gas", type = "gas", engine = "meter", name = "Газ", unit = "м³", kwhPerUnit = 10.5,
+            price = 0.11, priceUnit = "eur", base = 120.0, abs = 95.0, norm = 1400.0,
+            readings = (0..12).map { i -> Reading(isoDaysAgo(360 - i * 30), 2140.0 + i * 74.0 + (i % 2) * 9.0) },
+        ),
+        HeatingSource(
+            id = "district", type = "district", engine = "meter", name = "Центральное", unit = "кВт·ч", kwhPerUnit = 1.0,
+            price = 0.105, priceUnit = "eur", abs = 80.0,
+            readings = (0..12).map { i -> Reading(isoDaysAgo(360 - i * 30), 58210.0 + i * 490.0 + (i % 3) * 15.0) },
+        ),
+        HeatingSource(
+            id = "heatpump", type = "heatpump", engine = "meter", name = "Тепловой насос", unit = "кВт·ч", kwhPerUnit = 1.0,
+            price = 0.29, priceUnit = "eur", abs = 110.0,
+            readings = (0..12).map { i -> Reading(isoDaysAgo(360 - i * 30), 9120.0 + i * 430.0 + (i % 2) * 20.0) },
+            heat = (0..12).map { i -> Reading(isoDaysAgo(360 - i * 30), 31250.0 + i * 1520.0 + (i % 2) * 60.0) },
+        ),
+        HeatingSource(
+            id = "pellets", type = "pellets", engine = "delivery", name = "Пеллеты", unit = "кг", kwhPerUnit = 4.8,
+            capacity = 1200.0,
+            deliveries = listOf(
+                Delivery(isoDaysAgo(300), 1500.0, 540.0),
+                Delivery(isoDaysAgo(120), 1500.0, 585.0),
+            ),
+            checks = listOf(
+                StockCheck(isoDaysAgo(300), 1500.0),
+                StockCheck(isoDaysAgo(200), 620.0),
+                StockCheck(isoDaysAgo(120), 1420.0),
+                StockCheck(isoDaysAgo(40), 760.0),
+            ),
+        ),
+        HeatingSource(
+            id = "allocators", type = "allocators", engine = "units", name = "Радиаторы", unit = "ед.",
+            readings = (0..4).map { i -> Reading(isoDaysAgo(360 - i * 90), 610.0 + i * 138.0) },
+            statements = listOf(
+                UnitStatement(d = isoDaysAgo(60), periodFrom = isoDaysAgo(420), periodTo = isoDaysAgo(60), units = 2400.0, eur = 1980.0),
             ),
         ),
     )

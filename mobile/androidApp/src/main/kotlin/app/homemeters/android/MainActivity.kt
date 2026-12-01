@@ -27,8 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import app.homemeters.android.ui.BottomNav
-import app.homemeters.android.ui.HeatingPlaceholder
-import app.homemeters.android.ui.HeatingType
+import app.homemeters.android.ui.HeatingRouter
 import app.homemeters.android.ui.OnboardingScreen
 import app.homemeters.android.ui.GolosText
 import app.homemeters.android.ui.C
@@ -132,12 +131,7 @@ fun HomeMetersApp(model: AppModel) {
                                     Section.SUM -> SummaryScreen(model, dark)
                                     Section.POWER -> MeterScreen(Section.POWER, model, dark)
                                     Section.WATER -> MeterScreen(Section.WATER, model, dark)
-                                    Section.OIL ->
-                                        if (model.heatingTypes?.contains(HeatingType.OIL) == false) {
-                                            HeatingPlaceholder(model.heatingTypes.orEmpty(), dark)
-                                        } else {
-                                            OilScreen(model, dark)
-                                        }
+                                    Section.OIL -> HeatingRouter(model, dark)
                                     Section.RENT -> PaymentsScreen(Section.RENT, model, dark)
                                     Section.NK -> PaymentsScreen(Section.NK, model, dark)
                                 }

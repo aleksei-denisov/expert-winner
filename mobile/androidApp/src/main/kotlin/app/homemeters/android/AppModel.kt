@@ -14,6 +14,12 @@ import app.homemeters.shared.calc.meterCalc
 import app.homemeters.shared.model.OilEntry
 import app.homemeters.shared.model.Payment
 import app.homemeters.shared.model.Reading
+import app.homemeters.shared.model.Delivery
+import app.homemeters.shared.model.Heating
+import app.homemeters.shared.model.HeatingSource
+import app.homemeters.shared.model.StockCheck
+import app.homemeters.shared.model.UnitStatement
+import app.homemeters.android.ui.defaultHeatingSource
 import app.homemeters.shared.repo.StateRepository
 import app.homemeters.shared.repo.StateRepository.CommitResult
 import app.homemeters.shared.repo.StateRepository.LoadResult
@@ -104,6 +110,77 @@ class AppModel(
 
     private fun readHeatingChoice(): List<HeatingType>? =
         prefs.getString(PREF_HEATING, null)?.split(',')?.mapNotNull { HeatingType.byId(it) }
+
+    /** Which chosen heating source the Отопление tab shows (session only). */
+    var heatingFocus by mutableStateOf<HeatingType?>(null)
+
+    /** New sources are written only in the demo, or once the v3 format is switched on. */
+    val canSaveHeating: Boolean get() = demo || repo.heatingV3Enabled
+
+    fun heatingSource(type: HeatingType): HeatingSource? =
+        stateNow.heating.sources.firstOrNull { it.id == type.id }
+
+    private fun updateHeating(type: HeatingType, message: String, mutate: (HeatingSource) -> HeatingSource): String? {
+        if (!canSaveHeating) return NOT_SAVED_MSG
+        commit(message) { s ->
+            val current = s.heating.sources.firstOrNull { it.id == type.id } ?: defaultHeatingSource(type)
+            s.copy(heating = Heating(s.heating.sources.filter { it.id != type.id } + mutate(current)))
+        }
+        return null
+    }
+
+    /** Meter readings (and the heat-meter readings of a heat pump when [heat] is true). */
+    fun addHeatingReading(type: HeatingType, date: String, value: Double, heat: Boolean = false): String? {
+        if (date.isBlank()) return "Укажите дату."
+        val src = heatingSource(type) ?: defaultHeatingSource(type)
+        val list = if (heat) src.heat else src.readings
+        val after = list.filter { it.date > date }.minByOrNull { it.date }
+        if (after != null && value > after.value) {
+            return "Больше более позднего показания (${fmt(after.value, 1)}). Проверьте дату или число."
+        }
+        return updateHeating(type, "Показание добавлено.") { cur ->
+            if (heat) {
+                cur.copy(heat = (cur.heat.filter { it.date != date } + Reading(date, value)).sortedBy { it.date })
+            } else {
+                cur.copy(readings = (cur.readings.filter { it.date != date } + Reading(date, value)).sortedBy { it.date })
+            }
+        }
+    }
+
+    fun saveHeatingSettings(
+        type: HeatingType,
+        price: Double,
+        base: Double,
+        abs: Double,
+        norm: Double,
+        kwhPerUnit: Double,
+        capacity: Double,
+    ) {
+        updateHeating(type, "Тариф сохранён.") { cur ->
+            cur.copy(price = price, base = base, abs = abs, norm = norm, kwhPerUnit = kwhPerUnit, capacity = capacity)
+        }
+    }
+
+    fun addHeatingDelivery(type: HeatingType, date: String, kg: Double, eur: Double): String? {
+        if (date.isBlank()) return "Укажите дату."
+        return updateHeating(type, "Поставка записана.") { cur ->
+            cur.copy(deliveries = (cur.deliveries + Delivery(date, kg, eur)).sortedBy { it.d })
+        }
+    }
+
+    fun addHeatingStockCheck(type: HeatingType, date: String, kg: Double): String? {
+        if (date.isBlank()) return "Укажите дату."
+        return updateHeating(type, "Замер склада записан.") { cur ->
+            cur.copy(checks = (cur.checks.filter { it.d != date } + StockCheck(date, kg)).sortedBy { it.d })
+        }
+    }
+
+    fun addHeatingStatement(type: HeatingType, date: String, units: Double, eur: Double): String? {
+        if (date.isBlank()) return "Укажите дату."
+        return updateHeating(type, "Выписка сохранена.") { cur ->
+            cur.copy(statements = (cur.statements + UnitStatement(d = date, units = units, eur = eur)).sortedBy { it.d })
+        }
+    }
 
     fun openSettings() {
         showSettings = true
@@ -491,6 +568,8 @@ class AppModel(
 
 private const val PREF_THEME = "theme_mode"
 private const val PREF_HEATING = "heating_types"
+private const val NOT_SAVED_MSG =
+    "Сохранение пока не включено: записи нового источника появятся вместе с обновлённой веб-версией."
 
 /** Result of the add-reading validation (spike warnings need a second tap, like the web). */
 sealed interface AddReadingResult {

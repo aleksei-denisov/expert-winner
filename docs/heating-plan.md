@@ -1,6 +1,6 @@
 # Heating: plan for supporting more than oil
 
-Status: **phases 1–2 implemented, oil unchanged.** Phases 3–6 not started. Written to be used for the Android work and, later, for updating the
+Status: **phases 1–3 implemented, oil unchanged.** Phases 4–6 not started. Written to be used for the Android work and, later, for updating the
 web app by hand. Region: Germany (Brennwert, Abschlag, Nebenkosten, Heizkostenverteiler).
 
 ## 1. Decisions taken
@@ -90,6 +90,23 @@ from the yearly Abrechnung, `unitPrice` (€ per unit; derived from the latest s
 - Logging out forgets the device's choice (the next user is asked again).
 - Types: oil (ready); gas, pellets, heat pump, district heating, allocators, other (picked, "учёт скоро").
 - The sources list in the data model (phase 1) is still not written from the choice; that comes with phase 3.
+
+### Phase 3 as built
+
+- Calculations (`shared/calc/HeatingCalc.kt`): meter engine via `meterCalc` plus `energyKwh`; `jaz`;
+  `deliveryCalc` (without checks: burned = earlier delivery; with checks: stock balance between checks);
+  `unitsCalc` with `unitPriceFrom` (latest statement, € ÷ units). The € per kg of pellets is the price of the
+  fuel actually burned.
+- Test vectors pinned in `HeatingCalcTest` (units 306.00 € at 3.913/day; pellets 361 days, 8.31 kg/day, 0.26 €/kg;
+  JAZ 3.8; gas 100 m³ → 1050 kWh; stock-check case 2800 kg in 31 days).
+- Screens (`ui/HeatingSources.kt`), each with its own colour set and visual: gas (pressure dial), district
+  heating (flowing pipe), heat pump (JAZ ring, plus optional heat-meter readings), pellets (silo, deliveries,
+  stock checks), allocators (radiator fins, yearly statement), other (odometer).
+- The Отопление tab is `HeatingRouter`: one chosen type shows its screen; several show a chip row to switch.
+- Demo account carries sample data for every type.
+- Real accounts: new-source entries are **disabled** until `heatingV3Enabled` is on (the screen says so). They are
+  not written in the v2 format, so nothing is saved silently and then lost.
+- Not yet: per-radiator allocator readings (v1 sums all radiators), wood/coal/LPG/direct electric screens.
 
 ### Server and rollout safety
 
