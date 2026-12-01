@@ -89,10 +89,12 @@ fun SummaryScreen(model: AppModel, dark: Boolean) {
             )
             Spacer(Modifier.height(20.dp))
             House(
+                model = model,
                 avg = calc.avg,
                 avgTotal = calc.avgTotal,
                 dark = dark,
                 empty = empty,
+                revealKey = listOf(empty, calc.avgTotal, calc.avg),
                 onFloor = { cat ->
                     model.selectSection(
                         when (cat) {
@@ -225,10 +227,12 @@ private fun MixBar(m: SummaryMonth, colors: Map<Cat, Color>, ink: Color, dark: B
  */
 @Composable
 private fun House(
+    model: AppModel,
     avg: Map<Cat, Double>,
     avgTotal: Double,
     dark: Boolean,
     empty: Boolean,
+    revealKey: List<Any?>,
     onFloor: (Cat) -> Unit,
 ) {
     val order = listOf(Cat.oil, Cat.water, Cat.power, Cat.nk, Cat.rent)
@@ -253,11 +257,14 @@ private fun House(
     val roofInk = if (dark) C.dPlateMute else Color(0xFF26282A)
     val glassInk = if (dark) C.dPlateInk else Color(0xFF26282A)
 
-    // Floors rise from the foundation on first open (reduced motion: they appear at once).
+    // The house plays once per app session, and again only when the figures change
+    // (a reading, a fill-up or a payment). Otherwise it is simply there.
     val reduced = rememberReducedMotion()
-    val grow = remember { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        if (!reduced) grow.animateTo(1f, androidx.compose.animation.core.tween(1200, easing = AppEase))
+    val playNow = remember(revealKey) { !reduced && model.houseKey != revealKey }
+    val grow = remember(revealKey) { Animatable(if (playNow) 0f else 1f) }
+    LaunchedEffect(revealKey) {
+        if (playNow) grow.animateTo(1f, androidx.compose.animation.core.tween(1200, easing = AppEase))
+        model.houseKey = revealKey
     }
 
     Column(
@@ -293,7 +300,7 @@ private fun House(
                     modifier = Modifier.padding(bottom = 14.dp),
                 )
             } else {
-                AnimatedNumber(value = avgTotal, format = { eur(it) }) { total ->
+                AnimatedNumber(value = avgTotal, format = { eur(it) }, animate = playNow) { total ->
                     Text(
                         total,
                         color = if (dark) Color(0xFF0E0F10) else Color.White,
@@ -355,7 +362,7 @@ private fun House(
                     if (empty) {
                         Text("—", color = onColor, fontFamily = Unbounded, fontSize = 20.sp, fontWeight = FontWeight.Medium)
                     } else {
-                        AnimatedNumber(value = avg[cat] ?: 0.0, format = { eur(it) }) { value ->
+                        AnimatedNumber(value = avg[cat] ?: 0.0, format = { eur(it) }, animate = playNow) { value ->
                             Text(
                                 value,
                                 color = onColor,

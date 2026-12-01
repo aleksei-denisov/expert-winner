@@ -37,11 +37,16 @@ val AppEase = FastOutSlowInEasing
  * new values afterwards. [content] receives the formatted, in-between value.
  */
 @Composable
-fun AnimatedNumber(value: Double, format: (Double) -> String, content: @Composable (String) -> Unit) {
+fun AnimatedNumber(
+    value: Double,
+    format: (Double) -> String,
+    animate: Boolean = true,
+    content: @Composable (String) -> Unit,
+) {
     val reduced = rememberReducedMotion()
-    val progress = remember { Animatable(if (reduced) value.toFloat() else 0f) }
+    val progress = remember { Animatable(if (reduced || !animate) value.toFloat() else 0f) }
     LaunchedEffect(value) {
-        progress.animateTo(value.toFloat(), tween(durationMillis = motionMs(reduced, 900), easing = AppEase))
+        progress.animateTo(value.toFloat(), tween(durationMillis = motionMs(reduced || !animate, 900), easing = AppEase))
     }
     content(format(progress.value.toDouble()))
 }

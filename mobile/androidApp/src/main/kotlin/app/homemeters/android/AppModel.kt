@@ -74,6 +74,12 @@ class AppModel(
         clearStatus()
     }
 
+    /**
+     * The data the house was last drawn for. Session-only: the house rises on the first
+     * visit of an app session and again whenever the figures change (see SummaryScreen).
+     */
+    var houseKey: Any? = null
+
     fun openSettings() {
         showSettings = true
     }
