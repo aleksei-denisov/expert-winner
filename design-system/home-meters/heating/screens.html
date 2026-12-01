@@ -157,6 +157,11 @@ section[data-type] ::selection{background:var(--c);color:var(--on)}
 .entry textarea::placeholder{color:#5E646D}
 .calc{font:500 15px/1.4 var(--text);margin:0 0 14px}
 .tank .dims{display:grid;grid-template-columns:minmax(0,1fr)}
+
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
+.ghost{display:inline-flex;align-items:center;min-height:48px;padding:0 14px;border:2px solid #000;border-radius:8px;background:#fff;color:#000;font:600 15px var(--text);cursor:pointer}
+.ghost:hover{background:var(--tint)}.ghost:active{transform:scale(.98)}
+.inp.stepf{width:128px;min-height:48px}.inp.stepf input{font-size:17px;padding:0 10px;min-height:44px}.inp.stepf .suf{font-size:13px;padding-right:10px}
 </style>
 </head>
 <body>
@@ -255,15 +260,33 @@ const SHAPES={
     vol:(d,h)=>{const r=d.d/2;h=Math.max(h,0);return(h<=d.c?Math.PI*r*r*h**3/(3*d.c*d.c):Math.PI*r*r*d.c/3+Math.PI*r*r*(h-d.c))/1000}}
 };
 const dimsOf=tk=>tk.dimsBy[tk.shape];
-// table points as [cm, litres]; tk.k converts table units to litres (1 for oil, 1/density for pellets)
-function tablePts(tk){const t=tk.table.map(([c,v])=>[c,v*(tk.k||1)]);if(t.length&&t[0][0]>0)t.unshift([0,0]);return t}
+// A plate table is fitted to the chosen shape: the shape gives the curve between rows (a lying cylinder is not
+// linear), the table rows set the scale and correct the curve so it passes exactly through every row.
+// tk.k converts table units to litres (1 for oil, 1/density for pellets).
+const _fit=new Map();
+function tableModel(tk){
+  const key=JSON.stringify([tk.shape,tk.table,tk.k||1]);
+  if(_fit.has(key))return _fit.get(key);
+  const pts=tk.table.map(([c,v])=>[c,v*(tk.k||1)]),H=last(pts)[0],cap=last(pts)[1];
+  let base,info={shape:tk.shape,H,cap};
+  if(tk.shape==='hcyl'){const L=cap/(Math.PI*(H/2)**2/1000),dd={d:H,l:L};base=h=>SHAPES.hcyl.vol(dd,h);info.d=H;info.l=L}
+  else if(tk.shape==='cone'){
+    const f=(phi,h)=>{const c=phi*H,tot=c/3+H-c,x=h<=c?h**3/(3*c*c):c/3+h-c;return cap*x/tot};
+    const dd=tk.dimsBy.cone;let best=dd.c/(dd.h+dd.c),bd=pts.reduce((e,[c,v])=>e+(f(best,c)-v)**2,0);
+    for(let phi=.02;phi<=.8;phi+=.005){const e=pts.reduce((e,[c,v])=>e+(f(phi,c)-v)**2,0);if(e<bd-1e-9*cap*cap){bd=e;best=phi}}
+    base=h=>f(best,h);info.cone=best*H;info.cyl=H-best*H}
+  else base=h=>cap*h/H;
+  const rs=pts.filter(([c])=>c>0&&c<=H).map(([c,v])=>[c,v/base(c)]);
+  const ratio=h=>{if(!rs.length)return 1;if(h<=rs[0][0])return rs[0][1];if(h>=last(rs)[0])return last(rs)[1];let i=1;while(rs[i][0]<h)i++;const[a,b]=[rs[i-1],rs[i]];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0])};
+  info.maxDev=Math.max(0,...pts.filter(([c])=>c>0).map(([c,v])=>Math.abs(base(c)-v)/cap));
+  const m={H,cap,info,vol:h=>Math.min(Math.max(h,0),H)===0?0:base(Math.min(h,H))*ratio(Math.min(h,H))};
+  _fit.set(key,m);return m;
+}
 function useTbl(tk){return tk.useTable&&tk.table.length>0}
-function tankH(tk){return useTbl(tk)?last(tk.table)[0]:SHAPES[tk.shape].H(dimsOf(tk))}
+function tankH(tk){return useTbl(tk)?tableModel(tk).H:SHAPES[tk.shape].H(dimsOf(tk))}
 function tankVol(tk,h){
-  h=Math.max(0,h);
-  if(!useTbl(tk))return SHAPES[tk.shape].vol(dimsOf(tk),Math.min(h,tankH(tk)));
-  const p=tablePts(tk);if(h>=last(p)[0])return last(p)[1];
-  let i=1;while(p[i][0]<h)i++;const[a,b]=[p[i-1],p[i]];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0]);
+  if(useTbl(tk))return tableModel(tk).vol(h);
+  return SHAPES[tk.shape].vol(dimsOf(tk),Math.min(Math.max(h,0),tankH(tk)));
 }
 const tankCap=tk=>tankVol(tk,tankH(tk));
 function tankInv(tk,litres){let lo=0,hi=tankH(tk);for(let i=0;i<50;i++){const m=(lo+hi)/2;if(tankVol(tk,m)<litres)lo=m;else hi=m}return(lo+hi)/2}
@@ -271,6 +294,7 @@ const toBottom=(tk,v)=>tk.from==='top'?tankH(tk)-v:v;
 const toDisp=(tk,h)=>tk.from==='top'?tankH(tk)-h:h;
 function parseTable(text){
   const out=[],lines=text.split(/\n/).map(s=>s.trim()).filter(Boolean);
+  if(lines.length&&/[A-Za-zА-Яа-яЁё]/.test(lines[0]))lines.shift(); // header such as «см;литры»
   for(let i=0;i<lines.length;i++){
     const m=lines[i].match(/^([\d.,]+)\s*(?:=|;|:|\s)\s*([\d.,]+)$/);
     if(!m)return{err:`Строка ${i+1}: нужно «см = значение», например 20 = 340`};
@@ -483,9 +507,10 @@ function tankFormHtml(t){
   <div class="dims" id="${t}-dims"></div>
   <fieldset class="seg"><legend>Отсчёт на щупе</legend><input type="radio" name="${t}-from" id="${t}-fr-b" value="bottom"><label for="${t}-fr-b">От дна</label><input type="radio" name="${t}-from" id="${t}-fr-t" value="top"><label for="${t}-fr-t">Сверху</label></fieldset>
   ${S.density?`<div class="fld"><label for="${t}-den">Насыпная плотность</label><div class="inp"><input id="${t}-den" type="text" inputmode="decimal" autocomplete="off"><span class="suf">кг/л</span></div><p class="err" id="${t}-den-e" role="alert"></p></div>`:''}
-  <div class="fld"><label for="${t}-tbl">Таблица с ${name} (см = ${S.unit}, по строке)</label><textarea id="${t}-tbl" rows="5" spellcheck="false" placeholder="20 = 340&#10;40 = 980&#10;60 = 1700" aria-describedby="${t}-tbl-e"></textarea><p class="err" id="${t}-tbl-e" role="alert"></p></div>
+  <div class="fld"><label for="${t}-tbl">Таблица с ${name} (см = ${S.unit}, по строке)</label><p class="hint" style="margin:0 0 8px">Размеры знать не нужно: достаточно 2–3 строк, например полный ${t==='oil'?'бак':'силос'} и середина. Промежуточные значения восстановим по выбранной форме.</p><textarea id="${t}-tbl" rows="5" spellcheck="false" placeholder="0 = 0&#10;60 = 1244&#10;120 = 2488" aria-describedby="${t}-tbl-e"></textarea><p class="err" id="${t}-tbl-e" role="alert"></p></div>
   <fieldset class="seg"><legend>Считать по</legend><input type="radio" name="${t}-use" id="${t}-u-f" value="formula"><label for="${t}-u-f">Формуле</label><input type="radio" name="${t}-use" id="${t}-u-t" value="table"><label for="${t}-u-t">Таблице</label></fieldset>
   <p class="calc" id="${t}-prev" aria-live="polite"></p>
+  <div class="btnrow" role="group" aria-label="Экспорт и импорт таблицы"><div class="inp stepf"><input id="${t}-step" type="text" inputmode="decimal" value="5" aria-label="Шаг таблицы, см"><span class="suf">см шаг</span></div><button type="button" class="ghost" data-act="csv">Скачать CSV</button><button type="button" class="ghost" data-act="copy">Копировать</button><label class="ghost" for="${t}-file">Загрузить CSV</label><input type="file" id="${t}-file" accept=".csv,.txt,text/csv,text/plain" hidden></div>
   <button class="go" type="submit">Сохранить ${t==='oil'?'бак':'силос'}</button><p class="status" role="status"></p></form>`;
 }
 function tankFill(t){ // draft -> DOM
@@ -495,8 +520,9 @@ function tankFill(t){ // draft -> DOM
   $$(`input[name="${t}-use"]`).forEach(i=>i.checked=i.value===(d.useTable?'table':'formula'));
   $('#'+t+'-tbl').value=d.table.map(([c,v])=>`${c} = ${v}`).join('\n');
   if(S.density)$('#'+t+'-den').value=String(S.draftDensity).replace('.',',');
-  tankDims(t);tankPreview(t);
+  tankDims(t);tankMode(t);tankPreview(t);
 }
+function tankMode(t){$('#'+t+'-dims').hidden=SCREENS[t].draft.useTable&&SCREENS[t].draft.table.length>0}
 function tankDims(t){
   const S=SCREENS[t],d=S.draft,sh=SHAPES[d.shape];
   $('#'+t+'-dims').innerHTML=sh.dims.map(([k,l])=>`<div class="fld"><label for="${t}-dm-${k}">${l}</label><div class="inp"><input id="${t}-dm-${k}" data-dim="${k}" type="text" inputmode="decimal" autocomplete="off" value="${String(dimsOf(d)[k]).replace('.',',')}"><span class="suf">см</span></div><p class="err" id="${t}-dm-${k}-e" role="alert"></p></div>`).join('');
@@ -516,11 +542,32 @@ function tankRead(t){ // DOM -> draft; returns first error
 }
 function tankPreview(t){
   const S=SCREENS[t],d=S.draft,el=$('#'+t+'-prev'),den=S.density?S.draftDensity:1,u=S.unit;
-  const fCap=SHAPES[d.shape].vol(dimsOf(d),SHAPES[d.shape].H(dimsOf(d)))*den;
-  let txt=`Ёмкость по формуле: ${fmt(fCap,0)} ${u}.`;
-  if(d.table.length){const tCap=last(d.table)[1];const dev=Math.abs(tCap-fCap)/fCap*100;
-    txt+=` По таблице: ${fmt(tCap,0)} ${u}`+(d.useTable?'':' (не используется)')+`, расхождение ${fmt(dev,0)}%.`+(dev>10?' Проверьте размеры или таблицу.':'')}
+  const SH=SHAPES[d.shape],fCap=SH.vol(dimsOf(d),SH.H(dimsOf(d)))*den,tm=d.table.length?tableModel(d):null;
+  let txt;
+  if(d.useTable&&tm){
+    const i=tm.info,sh={hcyl:`цилиндр лёжа, диаметр ${fmt(i.d,0)} см, длина ${fmt(i.l,0)} см`,cone:`цилиндр ${fmt(i.cyl||0,0)} см и конус ${fmt(i.cone||0,0)} см`,rect:'прямоугольный',vcyl:'вертикальный цилиндр'}[d.shape];
+    txt=`Ёмкость по таблице: ${fmt(tm.cap*den,0)} ${u}. Форма подобрана: ${sh}.`;
+    if(i.maxDev>.08)txt+=` Форма расходится с таблицей до ${fmt(i.maxDev*100,0)}%: проверьте, что выбрана верная.`;
+    else if(d.table.length>1)txt+=` Форма совпадает с таблицей до ${fmt(i.maxDev*100,1)}%.`;
+  }else{
+    txt=`Ёмкость по формуле: ${fmt(fCap,0)} ${u}.`;
+    if(tm){const dev=Math.abs(tm.cap*den-fCap)/fCap*100;txt+=` По таблице: ${fmt(tm.cap*den,0)} ${u} (не используется), расхождение ${fmt(dev,0)}%.`+(dev>10?' Проверьте размеры или таблицу.':'')}
+  }
   el.textContent=txt;
+}
+function csvFmt(v){return String(Math.round(v*10)/10).replace('.',',')}
+function tankCsv(t){
+  const S=SCREENS[t],d=S.draft,den=S.density?S.draftDensity:1,step=Math.max(.5,parseNum($('#'+t+'-step').value)||5),H=tankH(d),rows=[];
+  for(let h=0;h<H-1e-9;h+=step)rows.push([h,tankVol(d,h)*den]);rows.push([H,tankVol(d,H)*den]);
+  return[`см;${S.unit}`,...rows.map(([a,b])=>`${csvFmt(a)};${csvFmt(b)}`)].join('\n');
+}
+async function tankExport(t,act){
+  const S=SCREENS[t],form=$('.tank',S.root),st=$('.status',form),err=tankRead(t);
+  if(err){$('#'+err.id).textContent=err.msg;err.box.focus();return}
+  const csv=tankCsv(t);
+  if(act==='copy'){try{await navigator.clipboard.writeText(csv);st.textContent='Таблица скопирована.'}catch(e){st.textContent='Не удалось скопировать: нажмите «Скачать CSV».'}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download=`${t==='oil'?'bak':'silos'}-tablica.csv`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  st.textContent=`Скачано: ${csv.split('\n').length-1} строк.`;
 }
 function tankSave(t){
   const S=SCREENS[t],r=S.root,st=S.st,form=$('.tank',r);
@@ -543,8 +590,10 @@ function tankInit(t){
   form.addEventListener('submit',e=>{e.preventDefault();tankSave(t)});
   form.addEventListener('change',e=>{
     if(e.target.name===t+'-shape'){S.draft.shape=e.target.value;tankDims(t);tankPreview(t);return}
-    tankRead(t);tankPreview(t);
+    tankRead(t);tankMode(t);tankPreview(t);
   });
+  form.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)tankExport(t,b.dataset.act)});
+  $('#'+t+'-file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('#'+t+'-tbl').value=(await f.text()).replace(/^\ufeff/,'');e.target.value='';tankRead(t);tankMode(t);tankPreview(t);$('.status',form).textContent='Таблица загружена. Проверьте и нажмите «Сохранить».'});
   form.addEventListener('input',e=>{if(e.target.matches('input[type=text],textarea')){tankRead(t);tankPreview(t)}});
 }
 
