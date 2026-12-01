@@ -1,11 +1,9 @@
 package app.homemeters.android.ui
 
-import android.provider.Settings
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,15 +25,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.homemeters.android.AppModel
@@ -45,6 +43,15 @@ import app.homemeters.shared.calc.SERIES
 import app.homemeters.shared.calc.SummaryMonth
 import app.homemeters.shared.calc.summaryCalc
 
+/** Shown in place of real shares while there is no data: a plausible house, drawn in glass. */
+private val PLACEHOLDER_SHARE = mapOf(
+    Cat.oil to 0.7,
+    Cat.water to 0.9,
+    Cat.power to 1.1,
+    Cat.nk to 0.8,
+    Cat.rent to 1.5,
+)
+
 @Composable
 fun SummaryScreen(model: AppModel, dark: Boolean) {
     val s = model.stateNow
@@ -52,6 +59,7 @@ fun SummaryScreen(model: AppModel, dark: Boolean) {
     val calc = summaryCalc(s, nowK)
     val palette = sectionPalette(Section.SUM, dark)
     val ink = palette.on
+    val empty = calc.months.isEmpty() || calc.avgTotal <= 0
 
     Column(
         Modifier
@@ -63,7 +71,7 @@ fun SummaryScreen(model: AppModel, dark: Boolean) {
             Modifier
                 .fillMaxWidth()
                 .background(palette.hero)
-                .padding(top = 24.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), start = 20.dp, end = 20.dp, bottom = 24.dp),
+                .padding(top = 24.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), start = 20.dp, end = 20.dp, bottom = 28.dp),
         ) {
             val lead = if (calc.months.isEmpty()) {
                 "Дом пока пустой. Начните со «Света» — внесите показание счётчика."
@@ -75,27 +83,35 @@ fun SummaryScreen(model: AppModel, dark: Boolean) {
             Text(
                 lead,
                 color = ink,
-                fontSize = 24.sp,
-                lineHeight = 29.sp,
+                fontSize = 26.sp,
+                lineHeight = 31.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            if (calc.months.isNotEmpty() && calc.avgTotal > 0) {
-                Spacer(Modifier.height(20.dp))
-                House(
-                    avg = calc.avg,
-                    avgTotal = calc.avgTotal,
-                    dark = dark,
-                    onFloor = { cat ->
-                        model.selectSection(
-                            when (cat) {
-                                Cat.power -> Section.POWER
-                                Cat.water -> Section.WATER
-                                Cat.oil -> Section.OIL
-                                Cat.rent -> Section.RENT
-                                Cat.nk -> Section.NK
-                            },
-                        )
-                    },
+            Spacer(Modifier.height(20.dp))
+            House(
+                avg = calc.avg,
+                avgTotal = calc.avgTotal,
+                dark = dark,
+                empty = empty,
+                onFloor = { cat ->
+                    model.selectSection(
+                        when (cat) {
+                            Cat.power -> Section.POWER
+                            Cat.water -> Section.WATER
+                            Cat.oil -> Section.OIL
+                            Cat.rent -> Section.RENT
+                            Cat.nk -> Section.NK
+                        },
+                    )
+                },
+            )
+            if (empty) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "Этажи станут цветными, когда появятся данные: показание, заправка или платёж.",
+                    color = ink,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
                 )
             }
             val year = Dates.today().take(4)
@@ -103,13 +119,15 @@ fun SummaryScreen(model: AppModel, dark: Boolean) {
             val cur = calc.months.firstOrNull { it.key == nowK }
             if (calc.months.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
-                Text(
-                    "В $year уже ${eur(yearSum)}. В ${monthNamePrep(nowK)} пока внесено ${eur(cur?.total ?: 0.0)}.",
-                    color = ink,
-                    fontSize = 16.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Medium,
-                )
+                AnimatedNumber(value = yearSum, format = { eur(it) }) { yearText ->
+                    Text(
+                        "В $year уже $yearText. В ${monthNamePrep(nowK)} пока внесено ${eur(cur?.total ?: 0.0)}.",
+                        color = ink,
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Этаж — это статья, его высота — сколько она стоит в обычный месяц. Нажмите на этаж, чтобы открыть раздел.",
@@ -198,16 +216,25 @@ private fun MixBar(m: SummaryMonth, colors: Map<Cat, Color>, ink: Color, dark: B
             }
         }
     }
-    // keep ink referenced
-    @Suppress("UNUSED_EXPRESSION") ink
 }
 
-/** The house: colored floors whose heights are the usual monthly cost. */
+/**
+ * The house: floors are the usual monthly cost, the roof carries the total.
+ * With no data yet it is drawn with [PLACEHOLDER_SHARE] proportions and glass floors,
+ * so the empty home still reads as a house waiting to be filled.
+ */
 @Composable
-private fun House(avg: Map<Cat, Double>, avgTotal: Double, dark: Boolean, onFloor: (Cat) -> Unit) {
+private fun House(
+    avg: Map<Cat, Double>,
+    avgTotal: Double,
+    dark: Boolean,
+    empty: Boolean,
+    onFloor: (Cat) -> Unit,
+) {
     val order = listOf(Cat.oil, Cat.water, Cat.power, Cat.nk, Cat.rent)
-    val parts = order.filter { (avg[it] ?: 0.0) > 0 }
-    if (parts.isEmpty()) return
+    val shares = if (empty) PLACEHOLDER_SHARE else avg
+    val parts = order.filter { (shares[it] ?: 0.0) > 0 }
+    val tot = if (empty) PLACEHOLDER_SHARE.values.sum() else avgTotal.takeIf { it > 0 } ?: 1.0
     val floorColors = mapOf(
         Cat.oil to C.oil,
         Cat.water to C.water,
@@ -222,30 +249,32 @@ private fun House(avg: Map<Cat, Double>, avgTotal: Double, dark: Boolean, onFloo
         Cat.nk to "Nebenkosten",
         Cat.rent to "Аренда",
     )
-    val tot = if (avgTotal > 0) avgTotal else 1.0
-    val H = 300f
+    val H = 360f
     val roofInk = if (dark) C.dPlateMute else Color(0xFF26282A)
+    val glassInk = if (dark) C.dPlateInk else Color(0xFF26282A)
 
-    // Floors stack up from the foundation on first open. Skipped when the system
-    // animations are turned off (reduced motion).
-    val context = LocalContext.current
-    val reduceMotion = remember {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
-    val grow = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    // Floors rise from the foundation on first open (reduced motion: they appear at once).
+    val reduced = rememberReducedMotion()
+    val grow = remember { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(Unit) {
-        if (!reduceMotion) grow.animateTo(1f, tween(durationMillis = 1100, easing = FastOutSlowInEasing))
+        if (!reduced) grow.animateTo(1f, androidx.compose.animation.core.tween(1200, easing = AppEase))
     }
 
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // roof with the total inside the triangle
-        Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.BottomCenter) {
+        // roof: bold triangle, a chimney, the total inside
+        Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.BottomCenter) {
             Canvas(Modifier.fillMaxSize()) {
+                // chimney first, so the part inside the roof merges with it
+                drawRect(
+                    roofInk,
+                    topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.70f, size.height * 0.16f),
+                    size = androidx.compose.ui.geometry.Size(size.width * 0.09f, size.height * 0.42f),
+                )
                 val path = Path().apply {
                     moveTo(size.width / 2, 0f)
                     lineTo(size.width, size.height)
@@ -254,51 +283,104 @@ private fun House(avg: Map<Cat, Double>, avgTotal: Double, dark: Boolean, onFloo
                 }
                 drawPath(path, roofInk)
             }
-            Text(
-                eur(avgTotal),
-                color = if (dark) Color(0xFF0E0F10) else Color.White,
-                fontFamily = Unbounded,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 10.dp),
-            )
+            if (empty) {
+                Text(
+                    "—",
+                    color = if (dark) Color(0xFF0E0F10) else Color.White,
+                    fontFamily = Unbounded,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 14.dp),
+                )
+            } else {
+                AnimatedNumber(value = avgTotal, format = { eur(it) }) { total ->
+                    Text(
+                        total,
+                        color = if (dark) Color(0xFF0E0F10) else Color.White,
+                        fontFamily = Unbounded,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 14.dp),
+                    )
+                }
+            }
         }
-        // floors: top floor first (oil -> rent)
+
+        // floors, bottom-up rise; top floor first in the list
         parts.forEachIndexed { idx, cat ->
-            val height = maxOf(52.0, (avg[cat] ?: 0.0) / tot * H)
-            // Bottom floor rises first; each floor above starts a little later.
+            val share = shares.getValue(cat)
+            val height = maxOf(68.0, share / tot * H)
+            // the bottom floor rises first; each floor above starts a little later
             val fromBottom = parts.lastIndex - idx
             val rise = ((grow.value - fromBottom * 0.12f) / 0.6f).coerceIn(0f, 1f)
+            val floorModifier = Modifier
+                .fillMaxWidth()
+                .height((height * rise).dp)
+            val surface = if (empty) {
+                floorModifier
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (dark) 0.16f else 0.62f),
+                                Color.White.copy(alpha = if (dark) 0.05f else 0.20f),
+                            ),
+                        ),
+                    )
+                    .border(1.5.dp, Color.White.copy(alpha = if (dark) 0.30f else 0.85f))
+            } else {
+                floorModifier.background(floorColors.getValue(cat))
+            }
             Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height((height * rise).dp)
-                    .background(floorColors.getValue(cat))
-                    .clickable { onFloor(cat) }
-                    .padding(horizontal = 14.dp),
+                surface
+                    .clickable(enabled = !empty) { onFloor(cat) }
+                    .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                val onColor = if (cat == Cat.power) Color.Black else Color.White
+                val onColor = when {
+                    empty -> glassInk
+                    cat == Cat.power -> Color.Black
+                    else -> Color.White
+                }
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(labels.getValue(cat), color = onColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(eur(avg[cat] ?: 0.0), color = onColor, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        labels.getValue(cat),
+                        color = onColor,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (empty) {
+                        Text("—", color = onColor, fontFamily = Unbounded, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                    } else {
+                        AnimatedNumber(value = avg[cat] ?: 0.0, format = { eur(it) }) { value ->
+                            Text(
+                                value,
+                                color = onColor,
+                                fontFamily = Unbounded,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
                 }
             }
         }
+
+        // foundation: a heavy base slab
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(8.dp)
-                .background(roofInk, RoundedCornerShape(2.dp)),
+                .height(12.dp)
+                .background(if (empty) Color.White.copy(alpha = if (dark) 0.2f else 0.7f) else roofInk, RoundedCornerShape(2.dp)),
         )
     }
 }
 
-private fun monthNamePrep(k: Int): String {    val names = listOf(
+private fun monthNamePrep(k: Int): String {
+    val names = listOf(
         "январе", "феврале", "марте", "апреле", "мае", "июне",
         "июле", "августе", "сентябре", "октябре", "ноябре", "декабре",
     )
