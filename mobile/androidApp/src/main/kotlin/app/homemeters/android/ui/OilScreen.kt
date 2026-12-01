@@ -1,6 +1,9 @@
 package app.homemeters.android.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +76,13 @@ fun OilScreen(model: AppModel, dark: Boolean) {
 
     val pct = if (nowL != null && oil.tankL > 0) (nowL / oil.tankL * 100).coerceIn(0.0, 100.0) else 0.0
 
+    // The oil rises in the tank on entry and glides to a new level when a measurement is added.
+    val reducedOil = rememberReducedMotion()
+    val level = remember { Animatable(if (reducedOil) (pct / 100).toFloat() else 0f) }
+    LaunchedEffect(pct) {
+        level.animateTo((pct / 100).toFloat(), tween(durationMillis = motionMs(reducedOil, 1100), easing = AppEase))
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -94,16 +104,15 @@ fun OilScreen(model: AppModel, dark: Boolean) {
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .fillMaxHeight(pct.toFloat() / 100f)
+                                .fillMaxHeight(level.value)
                                 .align(Alignment.BottomStart)
                                 .background(ink),
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            "${fmt(nowL)} л",
-                            color = ink, fontSize = 30.sp, fontWeight = FontWeight.Medium,
-                        )
+                        AnimatedNumber(value = nowL, format = { "${fmt(it)} л" }) { liters ->
+                            Text(liters, color = ink, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+                        }
                         Text("примерно, ${fmt(pct)}% бака", color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text("замер ${longDate(nowD ?: "")}", color = ink, fontSize = 15.sp)
                         if (daysLeft != null) {
