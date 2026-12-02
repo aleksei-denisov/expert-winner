@@ -632,7 +632,7 @@ let houseAnimated=false;
 function summaryView(){
   const c=summaryCalc();
   if(!c.months.length) return `<header class="hero"><div class="title"><h1>Дом</h1></div><p class="empty-hint">Дом пока пустой. Начните со «Света» — внесите показание счётчика.</p></header>
-  <div class="wrap"><p style="text-align:center;margin:28px 0 0"><button class="link" id="logout">Выйти</button></p></div>`;
+  <div class="wrap">${accountBlock()}</div>`;
   const y=today().slice(0,4), yearSum=c.months.filter(o=>String(Math.floor(o.key/12))===y).reduce((s,o)=>s+o.total,0);
   const cur=c.months.find(o=>o.key===nowK())||{total:0};
   const ORDER=['oil','water','power','nk','rent'];               // top floor -> foundation
@@ -660,7 +660,7 @@ function summaryView(){
   <div class="wrap">
     <p class="note" style="margin-top:-12px">Свет, вода и масло — по расходу и цене. Аренда и Nebenkosten — по датам платежей.${via.length?` ${esc(via.join(', ')).replace(/^./,s=>s.toUpperCase())} ${via.length>1?'оплачиваются':'оплачивается'} через Nebenkosten и отдельно не считается.`:''}</p>
     <section class="plate"><h2>По месяцам, €</h2>${table(['Месяц','Итого, €','Из чего'],rows,'')}<p class="note mute">Звёздочка — текущий месяц: в нём только то, что уже внесено. Цвета полосы — как этажи дома; точные суммы — в подсказке графика.</p></section>
-    <p style="text-align:center;margin:28px 0 0"><button class="link" id="logout">Выйти</button></p>
+    ${accountBlock()}
   </div>`;
 }
 function summaryBind(){
@@ -728,6 +728,30 @@ const TOKEN_KEY='home_token';
 const getToken=()=>{try{return localStorage.getItem(TOKEN_KEY)}catch(e){return null}};
 const setToken=t=>{try{t?localStorage.setItem(TOKEN_KEY,t):localStorage.removeItem(TOKEN_KEY)}catch(e){}};
 const authHeaders=()=>{const t=getToken();return t?{Authorization:'Bearer '+t}:{};};
+/* Without an account: data stays in this browser (localStorage) until the user signs up or logs in. */
+const LOCAL_MODE='home_local_mode', LOCAL_DATA='home_local';
+const DEFAULT_STATE=JSON.stringify(S);
+const isLocal=()=>{try{return !getToken()&&localStorage.getItem(LOCAL_MODE)==='1';}catch(e){return false;}};
+function saveLocal(){ try{localStorage.setItem(LOCAL_DATA,JSON.stringify({data:S}));return true;}catch(e){return false;} }
+function loadLocal(){
+  let d=null; try{const t=localStorage.getItem(LOCAL_DATA); d=t?JSON.parse(t).data:null;}catch(e){}
+  S=d||JSON.parse(DEFAULT_STATE); REV=0; BASE=null; norm(); render();
+  setStatus('Работает без аккаунта: данные только на этом устройстве.');
+}
+/* Signing up or in: what was entered without an account is queued as pending and goes to the server on load. */
+function adoptLocal(){
+  try{
+    const t=localStorage.getItem(LOCAL_DATA);
+    const d=t?JSON.parse(t).data:null;
+    if(d) localStorage.setItem('home_pending',JSON.stringify({rev:-1,data:d,base:null,adopt:true}));
+    localStorage.removeItem(LOCAL_DATA); localStorage.removeItem(LOCAL_MODE);
+  }catch(e){}
+}
+function accountBlock(){
+  return isLocal()
+    ? `<p class="note">Вы работаете без аккаунта: данные хранятся только в этом браузере. Если очистить данные сайта или сменить устройство, они пропадут. Создайте аккаунт — всё, что внесено, перенесётся на сервер.</p><p style="text-align:center;margin:12px 0 0"><button class="link" id="logout">Создать аккаунт или войти</button></p>`
+    : `<p style="text-align:center;margin:28px 0 0"><button class="link" id="logout">Выйти</button></p>`;
+}
 async function api(method, body){
   const r = await fetch('/api/state', {method, credentials:'same-origin', headers:{'Content-Type':'application/json','X-State-Schema':String(SCHEMA),...authHeaders()}, body: body?JSON.stringify(body):undefined});
   if (r.status===401) { setToken(null); showLogin(); throw new Error('401'); }
@@ -792,6 +816,12 @@ window.addEventListener('beforeunload',e=>{
 });
 async function push(msg, mutate, action){
   setStatus('Сохраняю…');
+  if(isLocal()){
+    syncHeating(S);
+    if(saveLocal()) setStatus(msg+' Сохранено на этом устройстве.','ok',action);
+    else setStatus('Не удалось сохранить: браузер не даёт хранить данные на этом устройстве.','err');
+    return;
+  }
   try{
     syncHeating(S);
     let r = await api('PUT', {rev: REV, data: S});
@@ -823,9 +853,10 @@ function clearPending(){ try{localStorage.removeItem('home_pending');}catch(e){}
 function getPending(){ try{return JSON.parse(localStorage.getItem('home_pending')||'null');}catch(e){return null;} }
 async function retryPending(){ const p=getPending(); if(!p) return; S=p.data; REV=p.rev; BASE=p.base||null; render(); await push('Записи, внесённые без связи, отправлены.', null); }
 async function load(keepStatus){
+  if(isLocal()){ loadLocal(); return; }
   try{
     const r = await api('GET');
-    if (r.status===404){ REV=0; const p=getPending(); if(p&&p.rev===0){S=p.data;} render(); setStatus('На сервере пока пусто. Внесите первое показание — при сохранении всё запишется.'); return; }
+    if (r.status===404){ REV=0; const p=getPending(); if(p&&p.adopt){ S=p.data; BASE=null; norm(); render(); await push('Данные с этого устройства перенесены в аккаунт.', null); return; } if(p&&p.rev===0){S=p.data;} render(); setStatus('На сервере пока пусто. Внесите первое показание — при сохранении всё запишется.'); return; }
     if (!r.ok) throw new Error('server '+r.status);
     const j = await r.json(); S = j.data; REV = j.rev; BASE = JSON.stringify(j.data);
     const p=getPending();
@@ -834,12 +865,13 @@ async function load(keepStatus){
       // another device saved while this one was offline: merge the offline records in, never discard them
       const server=S; S=mergeState(p.base?JSON.parse(p.base):null, server, p.data); norm();
       if(stateSame(S,server)){ clearPending(); render(); setStatus(''); return; }
-      keepPending(); render(); await push('Записи, внесённые без связи, добавлены к данным с другого устройства и отправлены.', null); return;
+      keepPending(); render(); await push(p.adopt?'Данные с этого устройства добавлены в аккаунт.':'Записи, внесённые без связи, добавлены к данным с другого устройства и отправлены.', null); return;
     }
     render(); if(!keepStatus) setStatus('');
   }catch(e){ if(e.message!=='401') setStatus('Не удалось загрузить данные. Проверьте интернет и обновите страницу.',true); }
 }
 let regMode=false;
+function hasLocalData(){ try{return !!localStorage.getItem(LOCAL_DATA);}catch(e){return false;} }
 function showLogin(err){
   document.body.dataset.w='sum';
   $('tabs').innerHTML=''; $('hdr').innerHTML=''; setStatus('');
@@ -850,14 +882,17 @@ function showLogin(err){
       <p class="mute ${err?'bad':''}" id="lerr" role="alert" style="margin:0">${err||(regMode?'Логин — 3–64 символа: буквы, цифры, точка, дефис, @ или +. Пароль — от 6 знаков.':'На этом устройстве вход сохранится на 90 дней.')}</p>
       <button class="btn" id="lbtn">${regMode?'Создать аккаунт':'Войти'}</button>
       <button type="button" class="link" id="lswitch" style="text-align:center">${regMode?'У меня уже есть аккаунт':'Создать аккаунт'}</button>
+      <button type="button" class="link" id="llocal" style="text-align:center">Продолжить без аккаунта</button>
+      <p class="mute" style="margin:0;font-size:.85em">${hasLocalData()?'Данные, внесённые на этом устройстве без аккаунта, после входа добавятся в аккаунт.':'Без аккаунта данные хранятся только в этом браузере; позже их можно перенести в аккаунт.'}</p>
     </form></section>`;
   $('lswitch').onclick=()=>{regMode=!regMode;showLogin();};
+  $('llocal').onclick=()=>{ try{localStorage.setItem(LOCAL_MODE,'1');}catch(e){} loadLocal(); };
   $('f_login').onsubmit=async e=>{e.preventDefault();
     $('lbtn').disabled=true; $('lbtn').textContent='Проверяю…';
     const path=regMode?'/api/register':'/api/login';
     try{
       const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:$('lg').value.trim(),password:$('pw').value})});
-      if(r.ok){const j=await r.json().catch(()=>null);setToken(j&&j.token?j.token:null);regMode=false;load();return;}
+      if(r.ok){const j=await r.json().catch(()=>null);setToken(j&&j.token?j.token:null);regMode=false;adoptLocal();load();return;}
       if(r.status===400) showLogin('Логин — 3–64 символа (буквы, цифры, точка, дефис, @ или +), пароль — от 6 знаков.');
       else if(r.status===409) showLogin('Такой логин уже занят. Выберите другой.');
       else if(r.status===401) showLogin(regMode?'':'Не подошёл логин или пароль. Попробуйте ещё раз.');
@@ -866,7 +901,7 @@ function showLogin(err){
     }catch(err){ showLogin('Нет связи с сервером. Проверьте интернет.'); }
   };
 }
-async function logout(){ try{await fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:authHeaders()});}catch(e){} setToken(null); showLogin('Вы вышли.'); }
+async function logout(){ if(isLocal()){ regMode=true; showLogin(); return; } clearPending(); try{await fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:authHeaders()});}catch(e){} setToken(null); showLogin('Вы вышли.'); }
 window.addEventListener('online',()=>{ if(getPending()) retryPending(); });
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&getPending()) retryPending(); });
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1)||'sum';if(h!==tab){tab=h;setStatus('');render();window.scrollTo(0,0);}});
