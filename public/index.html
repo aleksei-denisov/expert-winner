@@ -303,9 +303,9 @@ const IC = {
 const icon = (k,label) => `<svg class="i" viewBox="0 0 24 24" ${label?`role="img" aria-label="${label}"`:'aria-hidden="true"'}>${IC[k]}</svg>`;
 
 /* Heating (docs/heating-plan.md, section 3): state v3 adds heating.sources.
-   HEATING_V3 stays false until the web app, the Android app and the worker are all deployed (plan, phase 7).
-   While it is false the web writes v2, exactly as before, and sends X-State-Schema: 2. */
-const HEATING_V3 = false;
+   HEATING_V3 is on (plan, phase 7): the worker, web and Android all speak format 3.
+   With the flag off the web would write v2 and send X-State-Schema: 2; with it on it writes v3 and sends 3. */
+const HEATING_V3 = true;
 const SCHEMA = HEATING_V3 ? 3 : 2;
 // Brings the state to the shape this build uses. Safe to run more than once.
 // Android writes v3 with the oil tank in heating.sources[0] AND in `oil`; the tank data in the source wins.

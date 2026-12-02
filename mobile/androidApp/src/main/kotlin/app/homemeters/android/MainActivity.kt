@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("home_meters", Context.MODE_PRIVATE)
         val storage = SharedPreferencesSettings(prefs)
         val api = HomeApi(BASE_URL)
-        val model = AppModel(StateRepository(api, storage), prefs)
+        val model = AppModel(StateRepository(api, storage, heatingV3Enabled = true), prefs)
 
         setContent {
             CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = GolosText)) {
