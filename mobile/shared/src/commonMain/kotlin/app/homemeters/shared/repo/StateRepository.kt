@@ -4,6 +4,7 @@ import app.homemeters.shared.model.HomeJson
 import app.homemeters.shared.model.decodeHomeState
 import app.homemeters.shared.model.toWire
 import app.homemeters.shared.model.HomeState
+import app.homemeters.shared.model.mergeState
 import app.homemeters.shared.net.AuthResult
 import app.homemeters.shared.net.HomeApi
 import app.homemeters.shared.net.PutResult
@@ -120,6 +121,8 @@ class StateRepository(
 
     suspend fun load(): LoadResult {
         val pending = pendingOrNull()
+        // the last synced copy, read before the fresh state overwrites it: the base of the merge
+        val base = cachedOrNull()
         return when (val r = api.getState(token)) {
             is StateResult.Ok -> {
                 rev = r.rev
@@ -137,8 +140,23 @@ class StateRepository(
                             is PushResult.Error -> LoadResult.Error("Не удалось отправить записи, сделанные без связи.")
                         }
                     } else {
-                        clearPending()
-                        LoadResult.Error(PENDING_STALE_MSG)
+                        // another device saved while this one was offline: merge, never discard
+                        val serverState = state
+                        val baseState = base?.takeIf { it.first == pending.first }?.second
+                        state = mergeStates(baseState, serverState, pending.second)
+                        if (state == serverState) {
+                            clearPending()
+                            LoadResult.Fresh(state, rev)
+                        } else {
+                            keepPending()
+                            when (val p = push()) {
+                                is PushResult.Saved -> LoadResult.Fresh(state, rev)
+                                is PushResult.ConflictStale -> LoadResult.Error(PENDING_STALE_MSG)
+                                is PushResult.Offline -> LoadResult.Offline(OFFLINE_MSG)
+                                is PushResult.Unauthorized -> LoadResult.Unauthorized
+                                is PushResult.Error -> LoadResult.Error("Не удалось отправить записи, сделанные без связи.")
+                            }
+                        }
                     }
                 } else {
                     LoadResult.Fresh(state, rev)
@@ -215,7 +233,11 @@ class StateRepository(
                 // changed on another device: take fresh data, re-apply this change once
                 when (val g = api.getState(token)) {
                     is StateResult.Ok -> {
+                        // the last synced copy is the base of a merge; read it before it is replaced
+                        val syncedBase = cachedOrNull()?.takeIf { it.first == rev }?.second
                         rev = g.rev
+                        cacheState(g.data, g.rev)
+                        val ours = state
                         state = decodeState(g.data)
                         if (mutate != null) {
                             state = mutate(state)
@@ -232,13 +254,31 @@ class StateRepository(
                                 }
                                 is PutResult.UpgradeRequired -> PushResult.Error(OUTDATED_MSG)
                                 is PutResult.Unauthorized -> PushResult.Unauthorized
-                                else -> PushResult.Offline
+                                else -> {
+                                    keepPending()
+                                    PushResult.Offline
+                                }
                             }
                         }
-                        loadFresh()
-                        PushResult.ConflictStale
+                        // no single change to re-apply (retry of offline records): merge them in, push once more
+                        state = mergeStates(syncedBase, state, ours)
+                        keepPending()
+                        return when (val r2 = api.putState(token, rev, stateToJson(state), schemaVersion())) {
+                            is PutResult.Ok -> {
+                                rev = r2.rev
+                                clearPending()
+                                cacheState(HomeJson.encodeToString(HomeState.serializer(), state), r2.rev)
+                                PushResult.Saved(r2.rev)
+                            }
+                            is PutResult.UpgradeRequired -> PushResult.Error(OUTDATED_MSG)
+                            is PutResult.Unauthorized -> PushResult.Unauthorized
+                            else -> PushResult.Offline
+                        }
                     }
-                    else -> PushResult.Offline
+                    else -> {
+                        keepPending()
+                        PushResult.Offline
+                    }
                 }
             }
             is PutResult.UpgradeRequired -> PushResult.Error(OUTDATED_MSG)
@@ -267,6 +307,13 @@ class StateRepository(
     private fun stateToJson(s: HomeState): JsonObject = s.toWire(heatingV3Enabled)
 
     private fun decodeState(text: String): HomeState = decodeHomeState(text)
+
+    /** Three-way merge on the canonical JSON of the three states (see [mergeState]). */
+    private fun mergeStates(base: HomeState?, server: HomeState, pending: HomeState): HomeState {
+        fun json(x: HomeState) = HomeJson.encodeToJsonElement(HomeState.serializer(), x)
+        val merged = mergeState(base?.let { json(it) }, json(server), json(pending)) ?: return server
+        return HomeJson.decodeFromJsonElement(HomeState.serializer(), merged)
+    }
 
     private fun cacheState(text: String, rev: Int) {
         storage.putString(KEY_STATE, text)
