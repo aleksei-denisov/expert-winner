@@ -145,6 +145,24 @@ fun SettingsScreen(model: AppModel, dark: Boolean) {
                 )
             }
 
+            if (model.setupEnabled) {
+                Plate(dark = dark, title = "Что отслеживать") {
+                    Text(
+                        "Выберите разделы и тип жилья. Данные скрытых разделов не удаляются.",
+                        color = mute,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    GhostButton(
+                        text = "Изменить",
+                        dark = dark,
+                        onClick = { model.openSetup() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
             Plate(dark = dark, title = "Отопление") {
                 Text(
                     if (model.demo) {

@@ -15,6 +15,7 @@ import app.homemeters.shared.model.OilEntry
 import app.homemeters.shared.model.Payment
 import app.homemeters.shared.model.Reading
 import app.homemeters.shared.model.Delivery
+import app.homemeters.shared.model.derivedModules
 import app.homemeters.shared.model.Heating
 import app.homemeters.shared.model.HeatingSource
 import app.homemeters.shared.model.StockCheck
@@ -127,6 +128,45 @@ class AppModel(
 
     /** Which chosen heating source the Отопление tab shows (session only). */
     var heatingFocus by mutableStateOf<HeatingType?>(null)
+
+    /** Module/housing setup applies only once the v3 format is on (never in the demo, which has its own data). */
+    val setupEnabled: Boolean get() = !demo && repo.heatingV3Enabled
+
+    /** Modules in use: the chosen ones, else what existing data implies, else all of them. */
+    private fun effectiveModules(): List<String> =
+        stateNow.modules ?: stateNow.derivedModules() ?: app.homemeters.shared.model.MODULE_IDS
+
+    /** First run: v3 is on and nothing says which modules this account uses. */
+    val needsSetup: Boolean get() = setupEnabled && stateNow.modules == null && stateNow.derivedModules() == null
+
+    /** True while «Что отслеживать» is open from Настройки. */
+    var showSetup by mutableStateOf(false)
+        private set
+
+    fun openSetup() { showSetup = true }
+    fun closeSetup() { showSetup = false }
+
+    fun moduleOn(id: String): Boolean = !setupEnabled || id in effectiveModules()
+
+    /** Answers the setup screen starts from. */
+    data class SetupStart(val exp: String, val housing: String, val modules: Set<String>)
+
+    fun setupStart(): SetupStart {
+        val h = stateNow.profile.housing
+        val exp = if (h == "none") "no" else if (h.isNotEmpty()) "yes" else ""
+        val mods = if (needsSetup) app.homemeters.shared.model.MODULE_IDS.toSet() else effectiveModules().toSet()
+        return SetupStart(exp, if (exp == "yes") h else "", mods)
+    }
+
+    fun saveSetup(housing: String, modules: List<String>) {
+        val first = needsSetup
+        showSetup = false
+        showSettings = false
+        section = app.homemeters.android.ui.Section.SUM
+        commit(if (first) "Готово. Всё настроено." else "Настройки сохранены.") {
+            it.copy(modules = modules, profile = it.profile.copy(housing = housing))
+        }
+    }
 
     /** New sources are written only in the demo, or once the v3 format is switched on. */
     val canSaveHeating: Boolean get() = demo || repo.heatingV3Enabled
