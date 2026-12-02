@@ -169,7 +169,7 @@ fun GaugeDial(fraction: Float, color: Color, modifier: Modifier = Modifier) {
 
 /** A pipe with light running through it. Stops moving under reduced motion. */
 @Composable
-fun PipeFlow(color: Color, modifier: Modifier = Modifier) {
+fun PipeFlow(color: Color, modifier: Modifier = Modifier, pulseOn: Double = 0.0) {
     val reduced = rememberReducedMotion()
     val transition = rememberInfiniteTransition(label = "pipe")
     val phase by transition.animateFloat(
@@ -178,6 +178,17 @@ fun PipeFlow(color: Color, modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(durationMillis = 1600, easing = LinearEasing)),
         label = "pipePhase",
     )
+    // A new reading sends a slug of heat along the pipe (not on first open).
+    val slug = remember { Animatable(1f) }
+    var seen by remember { mutableStateOf<Double?>(null) }
+    LaunchedEffect(pulseOn) {
+        val before = seen
+        seen = pulseOn
+        if (before != null && before != pulseOn && !reduced) {
+            slug.snapTo(0f)
+            slug.animateTo(1f, tween(1200, easing = androidx.compose.animation.core.CubicBezierEasing(.45f, 0f, .2f, 1f)))
+        }
+    }
     Canvas(modifier) {
         val h = size.height * 0.42f
         val y = size.height / 2
@@ -193,6 +204,18 @@ fun PipeFlow(color: Color, modifier: Modifier = Modifier) {
         while (x < size.width) {
             drawLine(color, Offset(x, y), Offset(x + dash, y), strokeWidth = h * 0.22f, cap = StrokeCap.Round)
             x += period
+        }
+        if (slug.value < 1f) {
+            val w = size.width * 0.12f
+            val sx = -w + (size.width + w) * slug.value
+            val alpha = (1f - kotlin.math.abs(slug.value - 0.5f) * 2f).coerceIn(0f, 1f).coerceAtLeast(0.15f) * 0.85f
+            val pipe = Path().apply {
+                addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, y - h / 2, size.width, y + h / 2, androidx.compose.ui.geometry.CornerRadius(h / 2)))
+            }
+            drawContext.canvas.save()
+            drawContext.canvas.clipPath(pipe)
+            drawRect(color.copy(alpha = alpha), Offset(sx, y - h / 2), Size(w, h))
+            drawContext.canvas.restore()
         }
     }
 }
@@ -231,39 +254,15 @@ fun GasDrum(value: Double, colors: SectionPalette, unit: String) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        whole.forEach { DrumDigit(it, bg = Color(0xFF1F2326), ink = Color.White) }
+        whole.forEachIndexed { i, ch -> DrumDigit(ch, i, bg = Color(0xFF1F2326), ink = Color.White, split = Color.Black) }
         Text(",", color = Color.White, fontFamily = Unbounded, fontSize = 36.sp, modifier = Modifier.padding(horizontal = 2.dp))
-        DrumDigit(tenth.firstOrNull() ?: '0', bg = colors.hero, ink = colors.on)
+        DrumDigit(tenth.firstOrNull() ?: '0', 5, bg = colors.hero, ink = colors.on, split = Color(0xFF0B2233))
     }
 }
 
 @Composable
-private fun DrumDigit(d: Char, bg: Color, ink: Color) {
-    val reduced = rememberReducedMotion()
-    Box(
-        Modifier
-            .size(width = 46.dp, height = 68.dp)
-            .background(bg, RoundedCornerShape(6.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        // the digit rolls over when the reading changes; the split line sits over both halves
-        AnimatedContent(
-            targetState = d,
-            transitionSpec = {
-                (
-                    slideInVertically(tween(motionMs(reduced, 380), easing = AppEase)) { it } +
-                        fadeIn(tween(motionMs(reduced, 380)))
-                    ).togetherWith(
-                    slideOutVertically(tween(motionMs(reduced, 380), easing = AppEase)) { -it } +
-                        fadeOut(tween(motionMs(reduced, 260))),
-                )
-            },
-            label = "drumDigit",
-        ) { digit ->
-            Text(digit.toString(), color = ink, fontFamily = Unbounded, fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(Color.Black.copy(alpha = 0.7f)))
-    }
+private fun DrumDigit(d: Char, index: Int, bg: Color, ink: Color, split: Color) {
+    FlipDigit(digit = d.digitToInt(), bg = bg, ink = ink, width = 46.dp, height = 68.dp, fontSize = 40.sp, index = index, split = split)
 }
 
 /**
@@ -347,12 +346,16 @@ fun Silo(fraction: Float, color: Color, modifier: Modifier = Modifier) {
 fun Fins(values: List<Float>, color: Color, modifier: Modifier = Modifier) {
     val reduced = rememberReducedMotion()
     Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        values.forEach { v ->
-            val h by animateFloatAsState(
-                targetValue = v.coerceIn(0.04f, 1f),
-                animationSpec = tween(durationMillis = motionMs(reduced, 800), easing = AppEase),
-                label = "fin",
-            )
+        values.forEachIndexed { i, v ->
+            val target = v.coerceIn(0.04f, 1f)
+            val rise = remember { Animatable(if (reduced) target else 0.04f) }
+            LaunchedEffect(target) {
+                rise.animateTo(
+                    target,
+                    tween(durationMillis = motionMs(reduced, 800), delayMillis = if (reduced) 0 else 150 + i * 80, easing = AppEase),
+                )
+            }
+            val h = rise.value
             Box(
                 Modifier
                     .weight(1f)
@@ -557,7 +560,7 @@ fun MeterSourceScreen(type: HeatingType, model: AppModel, dark: Boolean) {
                         Text(it, color = colors.on, fontFamily = Unbounded, fontSize = 34.sp, fontWeight = FontWeight.Medium)
                     }
                     Spacer(Modifier.height(16.dp))
-                    PipeFlow(color = colors.on, modifier = Modifier.fillMaxWidth().height(64.dp))
+                    PipeFlow(color = colors.on, modifier = Modifier.fillMaxWidth().height(64.dp), pulseOn = c.r.lastOrNull()?.value ?: 0.0)
                 }
                 else -> {
                     Odometer(value = c.r.lastOrNull()?.value ?: 0.0, unit = src.unit)

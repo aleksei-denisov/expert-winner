@@ -449,8 +449,8 @@ fun Odometer(value: Double, unit: String) {
                 .padding(7.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            padded.forEach { d -> DigitCell(d.toString(), red = false) }
-            fracPart.forEach { d -> DigitCell(d.toString(), red = true) }
+            padded.forEachIndexed { i, d -> DigitCell(d, red = false, index = i) }
+            fracPart.forEachIndexed { i, d -> DigitCell(d, red = true, index = padded.length + i) }
         }
         Text(
             " " + unit,
@@ -463,32 +463,18 @@ fun Odometer(value: Double, unit: String) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.DigitCell(d: String, red: Boolean) {
-    Box(
-        Modifier
-            .height(52.dp)
-            .background(if (red) Color(0xFFC1121F) else Color(0xFF1F2326), RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        // Digits roll like a mechanical counter when the reading changes.
-        val reduced = rememberReducedMotion()
-        AnimatedContent(
-            targetState = d,
-            transitionSpec = {
-                (
-                    slideInVertically(tween(motionMs(reduced, 380), easing = AppEase)) { it } +
-                        fadeIn(tween(motionMs(reduced, 380)))
-                    ).togetherWith(
-                    slideOutVertically(tween(motionMs(reduced, 380), easing = AppEase)) { -it } +
-                        fadeOut(tween(motionMs(reduced, 260))),
-                )
-            },
-            label = "odometerDigit",
-        ) { digit ->
-            Text(digit, color = Color.White, fontFamily = Unbounded, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
+private fun DigitCell(d: Char, red: Boolean, index: Int) {
+    // Digits flip like a mechanical counter when the reading changes (FlipDigit).
+    FlipDigit(
+        digit = d.digitToInt(),
+        bg = if (red) Color(0xFFC1121F) else Color(0xFF1F2326),
+        ink = Color.White,
+        width = 30.dp,
+        height = 52.dp,
+        fontSize = 24.sp,
+        index = index,
+        radius = 4.dp,
+    )
 }
 
 /** Local calendar date "YYYY-MM-DD" `days` ago, same clock as [Dates.today]. */
