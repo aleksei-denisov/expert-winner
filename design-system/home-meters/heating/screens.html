@@ -57,197 +57,458 @@ section.gas ::selection{background:var(--c);color:var(--on)}
 .tp-row .l small{display:block;font:500 14px var(--text);color:#3F4549;margin-top:2px}
 .tp-row .v{font:500 22px/1.15 var(--display);white-space:nowrap;text-align:right}
 .tp-row .v small{font:600 15px var(--text)}
-.odo{display:inline-flex;gap:4px;padding:7px;background:#000;border-radius:8px}
-.odo span{display:grid;place-items:center;width:34px;height:50px;background:linear-gradient(#1F2326 0 47%,#000 47% 53%,#1F2326 53%);border-radius:4px;color:#fff;font:600 26px/1 var(--display)}
-.odo span.dec{background:linear-gradient(var(--c) 0 47%,#000 47% 53%,var(--c) 53%);color:var(--on)}
-.bars{display:flex;align-items:flex-end;gap:8px;height:150px;border-bottom:2px solid #000;padding-bottom:0}
-.bars div{flex:1;background:var(--bar);border-radius:3px 3px 0 0;min-height:4px;position:relative}
-.bars div.fc{background:transparent;border:2px dashed var(--bar)}
-.bars-l{display:flex;gap:8px;margin-top:6px;font:500 13px var(--text);color:#3F4549}
-.bars-l span{flex:1;text-align:center}
 table{width:100%;border-collapse:collapse}
 th,td{padding:10px 0;text-align:right;font-size:15px;border-bottom:1px solid var(--plate-line)}
 th:first-child,td:first-child{text-align:left}
 th{font:600 13px var(--text);color:var(--plate-mute);border-bottom:2px solid #000}
 .note{font:400 14px/20px var(--text);color:var(--plate-mute);margin:12px 0 0}
 .estimate{display:inline-block;margin-top:6px;padding:2px 8px;border:1.5px dashed #000;border-radius:999px;font:600 13px var(--text)}
-/* gas pipe: flow dashes and valve handles */
+
+/* ---------- motion tokens ---------- */
+:root{--out:cubic-bezier(.16,1,.3,1)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes wipe{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes bump{from{background:var(--c)}to{background:transparent}}
+@keyframes rowNew{from{opacity:0;transform:translateY(-8px);background:var(--c)}60%{opacity:1;transform:none}to{background:transparent}}
+@keyframes shake{20%{transform:translateX(-6px)}45%{transform:translateX(5px)}70%{transform:translateX(-3px)}to{transform:none}}
+@keyframes okflash{0%{background:#000;color:#fff}100%{background:var(--c);color:var(--on)}}
+@keyframes flow{to{stroke-dashoffset:-20}}
 .flow{animation:flow 1.6s linear infinite}
-@keyframes flow{to{stroke-dashoffset:-24}}
-.valve-wheel{transform-box:fill-box;transform-origin:center;transition:transform .7s cubic-bezier(.25,1,.5,1)}
-.open .valve-wheel{transform:rotate(90deg)}
-@keyframes slide{from{transform:translateX(-243px)}to{transform:none}}
-.on .jaz{animation:slide .9s cubic-bezier(.25,1,.5,1) both}
-@media (prefers-reduced-motion:reduce){.flow{animation:none}.valve-wheel{transition:none}.on .jaz{animation:none}}
-.fill-rise{transform-box:fill-box;transform-origin:bottom;animation:rise .9s cubic-bezier(.25,1,.5,1) both}
-@keyframes rise{from{transform:scaleY(0)}to{transform:none}}
-@media (prefers-reduced-motion:reduce){.fill-rise{animation:none}}
+/* open: hero wipes in, then text and rows rise in sequence (capped) */
+.enter .hero{animation:wipe .55s var(--out) both}
+.enter .hero>h1,.enter .hero>.sub,.enter .hero>.unit,.enter .hero>.note-on,.enter .stage:first-of-type,.enter .tp-row,.enter .entry,.enter .plate:not(.entry),.enter .cap{animation:rise .55s var(--out) both;animation-delay:calc(var(--i,0)*60ms + 120ms)}
+.enter .hero>h1{--i:0}.enter .hero>.sub{--i:1}.enter .hero>.unit{--i:5}.enter .hero>.note-on{--i:6}
+.enter .tp-row:nth-child(1){--i:6}.enter .tp-row:nth-child(2){--i:7}.enter .tp-row:nth-child(3){--i:8}
+.enter .entry{--i:9}.enter .plate:not(.entry){--i:10}
+/* flip counter */
+.flipbar{display:inline-flex;align-items:center;gap:6px;margin:22px 0 0;padding:12px 14px;border-radius:14px;background:#000;box-shadow:0 14px 28px -14px rgba(0,0,0,.45);--w:52px;--h:76px;--fs:46px;max-width:100%}
+.flipbar.six{--w:42px;--h:64px;--fs:36px;gap:5px}
+.flipbar .sep{font:600 var(--fs)/1 var(--display);color:#fff;width:10px;text-align:center}
+.fc{position:relative;display:block;width:var(--w);height:var(--h);font:600 var(--fs)/1 var(--display);color:#fff;perspective:300px;--cell:#1F2326}
+.fc .h{position:absolute;left:0;width:100%;height:50%;overflow:hidden;background:var(--cell);backface-visibility:hidden}
+.fc .h.t{top:0;border-radius:6px 6px 0 0}
+.fc .h.b{bottom:0;border-radius:0 0 6px 6px;background:linear-gradient(var(--cell),var(--cell2,#15181A))}
+.fc .h b{position:absolute;left:0;width:100%;height:200%;display:grid;place-items:center;font-weight:inherit}
+.fc .h.t b{top:0}.fc .h.b b{bottom:0}
+.fc .f{visibility:hidden}
+.fc.flip .f{visibility:visible}
+.fc .ft{transform-origin:50% 100%}.fc .fb{transform-origin:50% 0}
+.fc.flip .fb{transform:rotateX(90deg)}
+.fc::after{content:"";position:absolute;left:0;right:0;top:calc(50% - 1px);height:2px;background:#000;z-index:3}
+.fc.dec{--cell:var(--c);--cell2:var(--c);color:var(--on)}
+.fc.dec::after{background:#0B2233}
+.unit{font:600 17px var(--text);margin:12px 0 0}
+.note-on{font:500 15px/1.4 var(--text);margin:6px 0 0}
+/* chart */
+.cap{font:600 15px var(--text);margin:0 0 12px}
+.bars{display:flex;align-items:flex-end;gap:8px;height:150px;border-bottom:2px solid #000}
+.bar{flex:1;position:relative;height:0;min-height:4px;border-radius:3px 3px 0 0;transition:height .8s var(--out);box-sizing:border-box}
+.bar i{position:absolute;left:0;right:0;bottom:0;height:100%;background:var(--bar);border-radius:3px 3px 0 0;transition:height .8s var(--out)}
+.bar.fc2{border:2px dashed var(--bar);border-bottom:0}
+.bars-l{display:flex;gap:8px;margin-top:6px;font:500 13px var(--text);color:#3F4549}
+.bars-l span{flex:1;text-align:center}
+/* number change feedback */
+.bump{animation:bump .9s ease-out;border-radius:4px}
+tbody tr.new{animation:rowNew 1.1s var(--out)}
+/* entry form */
+.entry{background:var(--plate);border-radius:6px;padding:18px;margin:16px 20px}
+.entry h2{font:600 17px/1.3 var(--display);margin:0 0 14px}
+.fld{margin:0 0 14px}
+.fld label{display:block;font:600 14px var(--text);margin-bottom:6px}
+.inp{display:flex;align-items:center;border:2px solid #000;border-radius:8px;background:#fff;min-height:52px}
+.inp:focus-within{outline:3px solid #000;outline-offset:2px}
+.inp input{flex:1;min-width:0;border:0;background:transparent;padding:0 14px;min-height:48px;font:500 20px var(--text);color:#000;outline:0;font-variant-numeric:tabular-nums}
+.inp input::placeholder{color:#5E646D}
+.inp .suf{padding-right:14px;font:600 16px var(--text);color:#3F4549}
+.inp.bad{border-color:var(--bad)}
+.inp.shake{animation:shake .35s}
+.err{color:var(--bad);font:500 14px/1.35 var(--text);margin:6px 0 0}
+.err:empty{display:none}
+.go{width:100%;min-height:54px;border:2px solid #000;border-radius:8px;background:var(--c);color:var(--on);font:600 17px var(--text);cursor:pointer;transition:transform .12s ease-out,box-shadow .2s}
+.go:hover{box-shadow:inset 0 0 0 100px rgba(0,0,0,.07)}
+.go:active{transform:scale(.98)}
+.go.ok{animation:okflash .9s var(--out)}
+.status{font:500 15px/1.4 var(--text);margin:12px 0 0}
+.status:empty{margin:0}
+.reset{display:block;margin:6px 0 -6px;min-height:44px;padding:0;border:0;background:none;font:500 14px var(--text);color:#3F4549;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+::selection{background:var(--c,#7EC8F0);color:var(--on,#000)}
+section[data-type] ::selection{background:var(--c);color:var(--on)}
+.tp-row .v{border-radius:4px}
+@media (prefers-reduced-motion:reduce){
+  .flow{animation:none}
+  .enter .hero,.enter .hero>*,.enter .stage:first-of-type,.enter .tp-row,.enter .entry,.enter .plate,.enter .cap{animation:none}
+  .bar,.bar i{transition:none}
+  .inp.shake{animation:none}
+  .bump{animation-duration:.01s}
+  tbody tr.new{animation:none;background:color-mix(in srgb,var(--c) 35%,transparent)}
+  .go.ok{animation:none}
+}
 :focus-visible{outline:3px solid #000;outline-offset:2px}
 </style>
 </head>
 <body>
 <main>
-<nav class="switch" aria-label="Тип отопления">
-  <button data-go="oil" aria-pressed="true"  style="--sw:#9C4422;--swon:#fff">Масло</button>
-  <button data-go="gas" aria-pressed="false" style="--sw:#7EC8F0;--swon:#0B2233">Газ</button>
-  <button data-go="pellets" aria-pressed="false" style="--sw:#D9A441;--swon:#1F1608">Пеллеты</button>
-  <button data-go="heatpump" aria-pressed="false" style="--sw:#5B4BC4;--swon:#fff">Тепловой насос</button>
-  <button data-go="district" aria-pressed="false" style="--sw:#C2185B;--swon:#fff">Центральное</button>
-  <button data-go="allocators" aria-pressed="false" style="--sw:#F08A7E;--swon:#2A0F0C">Радиаторы</button>
-  <button data-go="other" aria-pressed="false" style="--sw:#8A8F98;--swon:#111">Другое</button>
-</nav>
-
-<!-- ============ ГАЗ ============ -->
-<section data-type="gas" aria-label="Газ" class="gas">
-  <header class="hero">
-    <h1>Газ</h1>
-    <p class="sub">Счётчик на вводе. Пример: 100 м³ = 1 050 кВт·ч.</p>
-    <div class="odo gas-odo" role="img" aria-label="Показание счётчика: 1 243,7 м³">
-      <span style="--i:0" aria-hidden="true">1</span><span style="--i:1" aria-hidden="true">2</span><span style="--i:2" aria-hidden="true">4</span><span style="--i:3" aria-hidden="true">3</span><b class="sep" aria-hidden="true">,</b><span class="dec" style="--i:4" aria-hidden="true">7</span>
-    </div>
-    <p class="unit">кубометров газа</p>
-    <p class="note-on">Показание 23 ноября · +96,4 м³ за 22 дня</p>
-  </header>
-  <div class="tp" aria-label="Итоги"><div class="tp-row"><span class="l">За год выйдет<small>по норме отопления</small></span><span class="v">11 460 <small>кВт·ч</small></span></div>
-    <div class="tp-row"><span class="l">Газ в месяц<small>примерно</small></span><span class="v">96 €</span></div>
-    <div class="tp-row"><span class="l">Цена за кВт·ч<small>из счёта, брутто</small></span><span class="v">0,11 €</span></div></div>
-  <div class="stage"><p class="cap">Расход по месяцам, м³</p><div class="bars" role="img" aria-label="Расход газа по месяцам"><div style="height:92%"></div><div style="height:100%"></div><div style="height:78%"></div><div style="height:52%"></div><div style="height:30%"></div><div style="height:24%"></div><div class="fc" style="height:58%"></div></div>
-    <div class="bars-l"><span>Июн</span><span>Июл</span><span>Авг</span><span>Сен</span><span>Окт</span><span>Ноя</span><span>Дек*</span></div>
-    <p class="note">* прогноз по последнему темпу.</p></div>
-  <div class="stage"><section class="plate"><h2>Показания</h2><table><thead><tr><th>Дата</th><th>м³</th><th>кВт·ч</th></tr></thead><tbody>
-    <tr><td>23.11</td><td>1 243,7</td><td>13 060</td></tr><tr><td>01.11</td><td>1 147,3</td><td>12 047</td></tr><tr><td>01.10</td><td>1 031,0</td><td>10 826</td></tr></tbody></table></section></div>
-</section>
-
-<!-- ============ МАСЛО (уже есть в приложении, цвет не меняется) ============ -->
-<section data-type="oil" aria-label="Масло">
-  <header class="hero">
-    <h1>Масло</h1>
-    <p class="sub">Бак 2 500 л. Замер щупом.</p>
-    <svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Бак с маслом, заполнен примерно на 61 процент">
-      <rect x="110" y="10" width="140" height="150" rx="34" fill="none" stroke="#fff" stroke-width="5"/>
-      <rect x="116" y="82" width="128" height="72" rx="28" fill="#fff" class="fill-rise"/>
-      <path d="M182 14 V-4" stroke="#fff" stroke-width="0"/>
-      <line x1="252" y1="40" x2="278" y2="40" stroke="#fff" stroke-width="3"/><text x="284" y="45" font-family="Golos Text" font-size="13" font-weight="600" fill="#fff">140 см</text>
-      <line x1="252" y1="82" x2="278" y2="82" stroke="#fff" stroke-width="3"/><text x="284" y="87" font-family="Golos Text" font-size="13" font-weight="600" fill="#fff">61%</text>
-    </svg>
-  </header>
-  <div class="stage"><p class="figure">1 526 <small>л</small></p><p class="note" style="color:#000">Хватит на 74 дня при нынешнем темпе.</p></div>
-  <div class="tp"><div class="tp-row"><span class="l">Сейчас уходит<small>по последним 60 дням</small></span><span class="v">14,2 <small>л/день</small></span></div>
-    <div class="tp-row"><span class="l">Отопление в месяц<small>по текущему темпу и 1,04 €/л</small></span><span class="v">443 €</span></div></div>
-</section>
-
-<!-- ============ ПЕЛЛЕТЫ ============ -->
-<section data-type="pellets" aria-label="Пеллеты">
-  <header class="hero">
-    <h1>Пеллеты</h1>
-    <p class="sub">Силос и поставки. Пример: 8,3 кг в день при 0,26 €/кг.</p>
-    <svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Силос с пеллетами, заполнен примерно на 42 процента">
-      <path d="M120 40 H240 L262 150 H98 Z" fill="none" stroke="#1F1608" stroke-width="5" stroke-linejoin="round"/>
-      <path d="M112 40 H248" stroke="#1F1608" stroke-width="5"/>
-      <defs><pattern id="pel" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2.2" fill="#3A2A10"/><circle cx="6" cy="6" r="2.2" fill="#3A2A10"/></pattern></defs><path class="fill-rise" d="M104 104 H256 L262 150 H98 Z" fill="#1F1608"/><path class="fill-rise" d="M104 104 H256 L262 150 H98 Z" fill="url(#pel)"/>
-      <path d="M104 104 H256" stroke="#1F1608" stroke-width="2" stroke-dasharray="4 6"/>
-      <text x="278" y="112" font-family="Golos Text" font-size="13" font-weight="600" fill="#1F1608">~ 42%</text>
-      <text x="278" y="130" font-family="Golos Text" font-size="13" fill="#1F1608">проверка 22.11</text>
-    </svg>
-  </header>
-  <div class="stage"><p class="figure">~ 430 <small>кг в силосе</small></p></div>
-  <div class="tp"><div class="tp-row"><span class="l">Средний расход<small>по поставкам</small></span><span class="v">8,3 <small>кг/день</small></span></div>
-    <div class="tp-row"><span class="l">Цена<small>средневзвешенная</small></span><span class="v">0,26 <small>€/кг</small></span></div>
-    <div class="tp-row"><span class="l">Хватит на<small>при нынешнем темпе</small></span><span class="v">52 <small>дня</small></span></div></div>
-  <div class="stage"><section class="plate"><h2>Поставки</h2><table><thead><tr><th>Дата</th><th>кг</th><th>€</th></tr></thead><tbody>
-    <tr><td>05.10.24</td><td>3 000</td><td>780</td></tr><tr><td>01.10.25</td><td>3 200</td><td>832</td></tr></tbody></table>
-    <p class="note">Без проверки склада расход между поставками — по объёму предыдущей.</p></section></div>
-</section>
-
-<!-- ============ ТЕПЛОВОЙ НАСОС ============ -->
-<section data-type="heatpump" aria-label="Тепловой насос">
-  <header class="hero">
-    <h1>Тепловой насос</h1>
-    <p class="sub">Электричество на отопление и коэффициент JAZ.</p>
-    <svg class="appliance" viewBox="0 0 360 150" role="img" aria-label="Шкала коэффициента JAZ, значение 3,8">
-      <rect x="20" y="60" width="320" height="22" rx="11" fill="#CFC8F4"/>
-      <rect x="20" y="60" width="0.0" height="22" fill="#fff"/>
-      <rect x="20" y="60" width="243" height="22" rx="11" fill="#fff"/>
-      <line class="jaz" x1="263" y1="48" x2="263" y2="94" stroke="#fff" stroke-width="4"/>
-      <text x="263" y="36" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="22" fill="#fff">3,8</text>
-      <text x="20" y="112" font-family="Golos Text" font-size="13" fill="#fff">1</text>
-      <text x="340" y="112" text-anchor="end" font-family="Golos Text" font-size="13" fill="#fff">6</text>
-      <text x="20" y="136" font-family="Golos Text" font-size="13" fill="#fff">Воздух 3–4 · Земля 4–5</text>
-    </svg>
-  </header>
-  <div class="stage"><p class="figure">3 000 <small>кВт·ч электричества</small></p><span class="estimate">оценка: отдельного счётчика нет</span></div>
-  <div class="tp"><div class="tp-row"><span class="l">Тепло за период<small>по счётчику тепла</small></span><span class="v">11 400 <small>кВт·ч</small></span></div>
-    <div class="tp-row"><span class="l">Коэффициент JAZ<small>тепло ÷ электричество</small></span><span class="v">3,8</span></div>
-    <div class="tp-row"><span class="l">Электричество в месяц<small>примерно</small></span><span class="v">250 €</span></div></div>
-  <div class="stage"><p class="note">Если счётчика тепла нет, JAZ задаётся вручную. Если отдельного счётчика электричества нет, отопление считается частью счётчика «Свет».</p></div>
-</section>
-
-<!-- ============ ЦЕНТРАЛЬНОЕ ============ -->
-<section data-type="district" aria-label="Центральное отопление">
-  <header class="hero">
-    <h1>Центральное</h1>
-    <p class="sub">Тепло от сети (Fernwärme). Счётчик тепла, кВт·ч.</p>
-    <svg class="appliance" viewBox="0 0 360 140" role="img" aria-label="Трубопровод с потоком тепла, счётчик на вводе">
-      <rect x="10" y="54" width="340" height="42" rx="21" fill="#7A0E3B"/>
-      <path class="flow" d="M24 75 H336" stroke="#FFB3CF" stroke-width="7" stroke-dasharray="2 18" stroke-linecap="round" fill="none"/>
-      <rect x="150" y="34" width="60" height="26" rx="6" fill="#fff"/>
-      <text x="180" y="52" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="13" fill="#C2185B">48 210</text>
-      <text x="180" y="114" text-anchor="middle" font-family="Golos Text" font-size="13" font-weight="600" fill="#fff">кВт·ч</text>
-    </svg>
-  </header>
-  <div class="stage"><p class="figure">4 220 <small>кВт·ч за месяц</small></p></div>
-  <div class="tp"><div class="tp-row"><span class="l">За год выйдет<small>по норме</small></span><span class="v">38 700 <small>кВт·ч</small></span></div>
-    <div class="tp-row"><span class="l">Цена за кВт·ч<small>из счёта</small></span><span class="v">0,098 <small>€</small></span></div></div>
-  <div class="stage"><section class="plate"><h2>Показания</h2><table><thead><tr><th>Дата</th><th>кВт·ч</th><th>кВт·ч в день</th></tr></thead><tbody>
-    <tr><td>23.11</td><td>48 210</td><td>141</td></tr><tr><td>01.11</td><td>44 000</td><td>138</td></tr></tbody></table></section></div>
-</section>
-
-<!-- ============ РАДИАТОРЫ ============ -->
-<section data-type="allocators" aria-label="Распределители на радиаторах">
-  <header class="hero">
-    <h1>Радиаторы</h1>
-    <p class="sub">Распределители. Единицы, которые пересчитываются в евро по годовой Abrechnung.</p>
-    <svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Радиатор с секциями и счётчиком единиц">
-      <g fill="#2A0F0C">
-        <rect x="40" y="30" width="22" height="110" rx="11"/><rect x="74" y="30" width="22" height="110" rx="11"/>
-        <rect x="108" y="30" width="22" height="110" rx="11"/><rect x="142" y="30" width="22" height="110" rx="11"/>
-        <rect x="176" y="30" width="22" height="110" rx="11"/>
-      </g>
-      <rect x="30" y="134" width="180" height="10" rx="5" fill="#2A0F0C"/>
-      <rect x="222" y="60" width="104" height="54" rx="8" fill="#2A0F0C"/>
-      <text x="274" y="96" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="20" fill="#F08A7E">360</text>
-      <text x="274" y="134" text-anchor="middle" font-family="Golos Text" font-size="13" font-weight="600" fill="#2A0F0C">единиц</text>
-    </svg>
-  </header>
-  <div class="stage"><p class="figure">306,00 <small>€ за период</small></p><p class="note" style="color:#2A0F0C">3,91 единицы в день · 92 дня · 0,85 €/ед.</p></div>
-  <div class="tp"><div class="tp-row"><span class="l">Год выйдет<small>по последнему периоду</small></span><span class="v">1 428 <small>ед.</small></span></div>
-    <div class="tp-row"><span class="l">Цена единицы<small>из Abrechnung</small></span><span class="v">0,85 <small>€</small></span></div></div>
-  <div class="stage"><p class="note">До первой Abrechnung стоимость показывается только в единицах.</p></div>
-</section>
-
-<!-- ============ ДРУГОЕ ============ -->
-<section data-type="other" aria-label="Другое">
-  <header class="hero">
-    <h1>Другое</h1>
-    <p class="sub">Любой счётчик с единицей. Показания и цена.</p>
-    <svg class="appliance" viewBox="0 0 360 120" role="img" aria-label="Механический счётчик">
-      <rect x="40" y="30" width="280" height="62" rx="10" fill="#111"/>
-      <text x="180" y="78" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="40" fill="#fff">002 481</text>
-    </svg>
-  </header>
-  <div class="stage"><p class="figure">2 481 <small>ед.</small></p></div>
-  <div class="tp"><div class="tp-row"><span class="l">Расход за период<small>по показаниям</small></span><span class="v">212 <small>ед.</small></span></div></div>
-</section>
+<nav class="switch" aria-label="Тип отопления"></nav>
+<div id="screens"></div>
 </main>
 <script>
-const sections=[...document.querySelectorAll('section[data-type]')];
-const buttons=[...document.querySelectorAll('.switch button')];
-function show(t){
-  sections.forEach(s=>s.classList.toggle('on',s.dataset.type===t));
-  sections.forEach(s=>s.classList.toggle('open',s.dataset.type===t));
-  buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.go===t)));
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const TODAY=new Date().toISOString().slice(0,10);
+const _nf={};
+function fmt(v,d=0){_nf[d]=_nf[d]||new Intl.NumberFormat('ru-RU',{minimumFractionDigits:d,maximumFractionDigits:d});return _nf[d].format(v).replace(/[  ]/g,' ')}
+const ease=t=>t>=1?1:1-Math.pow(2,-10*t);
+const dm=d=>d.slice(8)+'.'+d.slice(5,7);
+const longDate=d=>new Date(d+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+const daysBetween=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
+const dWord=n=>{const a=n%10,b=n%100;return a===1&&b!==11?'день':(a>=2&&a<=4&&(b<10||b>=20))?'дня':'дней'};
+const parseNum=s=>{s=String(s).replace(/[\s ]/g,'').replace(',','.');return s!==''&&isFinite(s)?Number(s):NaN};
+const last=a=>a[a.length-1], prev=a=>a[a.length-2];
+
+/* ---------- motion helpers ---------- */
+// count a number element to a new value; delay/from optional
+function countTo(el,to,dec,{from,dur=800,delay=0}={}){
+  const start=from??(el._v??0); el._v=to; cancelAnimationFrame(el._raf);
+  if(RM.matches||start===to){el.textContent=fmt(to,dec);return}
+  const t0=performance.now()+delay;
+  const step=now=>{const k=Math.min(1,Math.max(0,(now-t0)/dur));el.textContent=fmt(start+(to-start)*ease(k),dec);if(k<1)el._raf=requestAnimationFrame(step)};
+  el._raf=requestAnimationFrame(step);
 }
-buttons.forEach(b=>b.addEventListener('click',()=>{show(b.dataset.go);history.replaceState(null,'','#'+b.dataset.go);}));
+// move an SVG/HTML element to a transform with a WAAPI tween from its current visual position
+function tween(el,to,{from,delay=0,dur=900}={}){
+  if(!el)return;
+  const cur=from??getComputedStyle(el).transform;
+  if(el._a){el._a.cancel();el._a=null}
+  if(RM.matches){el.style.transform=to;return}
+  const a=el.animate([{transform:cur},{transform:to}],{duration:dur,delay,easing:'cubic-bezier(.16,1,.3,1)',fill:'both'});
+  el._a=a;
+  a.finished.then(()=>{el.style.transform=to;a.cancel();if(el._a===a)el._a=null}).catch(()=>{});
+}
+function bumpEl(el){if(RM.matches)return;el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump');el.addEventListener('animationend',()=>el.classList.remove('bump'),{once:true})}
+
+/* ---------- split-flap digit cell and counter ---------- */
+function Cell(extra){
+  const el=document.createElement('span');el.className='fc '+(extra||'');el.setAttribute('aria-hidden','true');
+  el.innerHTML='<span class="h t"><b>0</b></span><span class="h b"><b>0</b></span><span class="h t f ft"><b>0</b></span><span class="h b f fb"><b>0</b></span>';
+  const [T,B,FT,FB]=[...el.children];
+  const c={el,cur:0,target:0,busy:false};
+  const tx=(n,v)=>{n.firstChild.textContent=v};
+  c.show=v=>{[T,B,FT,FB].forEach(n=>tx(n,v));c.cur=c.target=v};
+  c.go=async(v,delay=0)=>{
+    c.target=v;
+    if(RM.matches){c.show(v);return}
+    if(c.busy)return;
+    c.busy=true;
+    if(delay)await sleep(delay);
+    const k=((c.target-c.cur+10)%10)>5?.65:1;
+    while(c.cur!==c.target){
+      const n=(c.cur+1)%10;
+      tx(T,n);tx(FT,c.cur);tx(FB,n);
+      el.classList.add('flip');
+      const a=FT.animate([{transform:'rotateX(0)'},{transform:'rotateX(-90deg)'}],{duration:60*k,easing:'cubic-bezier(.55,0,1,.45)',fill:'forwards'});
+      await a.finished;
+      const b=FB.animate([{transform:'rotateX(90deg)'},{transform:'rotateX(0)'}],{duration:75*k,easing:'cubic-bezier(0,.55,.45,1)',fill:'forwards'});
+      await b.finished;
+      tx(B,n);c.cur=n;el.classList.remove('flip');a.cancel();b.cancel();
+    }
+    c.busy=false;
+  };
+  return c;
+}
+function Flip(host,cells,dec,unit){
+  const cs=[];host.innerHTML='';
+  for(let i=0;i<cells;i++){
+    if(dec&&i===cells-dec){const s=document.createElement('b');s.className='sep';s.textContent=',';s.setAttribute('aria-hidden','true');host.append(s)}
+    const c=Cell(dec&&i===cells-1?'dec':'');cs.push(c);host.append(c.el);
+  }
+  host.classList.toggle('six',cells>=6);
+  return{set(v,{from0=false}={}){
+    const s=String(Math.round(v*10**dec)).padStart(cells,'0').slice(-cells);
+    host.setAttribute('aria-label',`Показание: ${fmt(v,dec)} ${unit}`);
+    if(from0)cs.forEach(c=>c.show(0));
+    [...s].forEach((ch,i)=>cs[i].go(+ch,from0?i*70:i*40));
+  }};
+}
+
+/* ---------- screen definitions ---------- */
+const MONTHS=['Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
+function meterCalc(a){const l=last(a),p=prev(a),days=daysBetween(p.d,l.d),delta=l.v-p.v;return{l,p,days,delta,rate:days>0?delta/days:0,all:a}}
+function meterValidate(vals,st,dec){
+  const l=last(st.readings);
+  if(isNaN(vals.v))return{id:'v',msg:'Введите число, например '+fmt(l.v,dec)};
+  if(vals.v<l.v)return{id:'v',msg:'Не меньше прошлого показания: '+fmt(l.v,dec)};
+  if(!vals.d||vals.d<=l.d)return{id:'d',msg:'Дата должна быть позже '+dm(l.d)};
+}
+const perDay=(all,i)=>i===0?null:(all[i].v-all[i-1].v)/Math.max(1,daysBetween(all[i-1].d,all[i].d));
+
+const GAS_KWH=10.5, GAS_PRICE=0.11, HEAT_PRICE=0.098;
+const SCREENS={
+gas:{
+  title:'Газ',sub:'Счётчик на вводе. Пример: 100 м³ = 1 050 кВт·ч.',
+  heroHtml:'<div class="flipbar" data-flip></div><p class="unit">кубометров газа</p><p class="note-on" data-note></p>',
+  flip:{cells:5,dec:1,unit:'м³'},
+  init:()=>({readings:[{d:'2026-10-01',v:1031.0},{d:'2026-11-01',v:1147.3},{d:'2026-11-23',v:1243.7}],bucket:[28,24,25,52,116,131,0]}),
+  calc:st=>meterCalc(st.readings),
+  value:c=>c.l.v,
+  note:c=>`Показание ${longDate(c.l.d)} · +${fmt(c.delta,1)} м³ за ${c.days} ${dWord(c.days)}`,
+  rows:[
+    {l:'За год выйдет',s:'по текущему темпу',u:'кВт·ч',dec:0,v:c=>c.rate*365*GAS_KWH},
+    {l:'Газ в месяц',s:'примерно',u:'€',dec:0,v:c=>c.rate*30*GAS_KWH*GAS_PRICE},
+    {l:'Цена за кВт·ч',s:'из счёта, брутто',u:'€',dec:2,v:()=>GAS_PRICE}],
+  chart:(c,st)=>{const fc=Math.max(st.bucket[6],c.rate*31);return{vals:st.bucket,fc,cap:'Расход по месяцам, м³'}},
+  table:{head:['Дата','м³','кВт·ч'],rows:c=>c.all.map(r=>[dm(r.d),fmt(r.v,1),fmt(r.v*GAS_KWH,0)])},
+  fields:[{id:'v',label:'Показание счётчика',suf:'м³',ph:st=>'от '+fmt(last(st.readings).v,1)},{id:'d',label:'Дата',type:'date'}],
+  validate:(v,st)=>meterValidate(v,st,1),
+  apply(v,st){const l=last(st.readings),days=daysBetween(l.d,v.d),delta=v.v-l.v;st.readings.push({d:v.d,v:v.v});
+    const idx=new Date(v.d+'T12:00:00').getMonth()-5;if(idx>=0&&idx<7)st.bucket[idx]+=delta;
+    return`Записано: +${fmt(delta,1)} м³ за ${days} ${dWord(days)}`}
+},
+oil:{
+  title:'Масло',sub:'Бак 2 500 л. Замер щупом.',cap:2500,
+  svg:`<svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Бак с маслом"><defs><clipPath id="oclip"><rect x="113" y="13" width="134" height="144" rx="31"/></clipPath></defs>
+    <rect x="110" y="10" width="140" height="150" rx="34" fill="none" stroke="#fff" stroke-width="5"/>
+    <g clip-path="url(#oclip)"><g class="lvl"><rect x="113" y="13" width="134" height="150" fill="#fff"/><rect x="113" y="13" width="134" height="6" fill="#E8C547"/></g></g>
+    <g class="mark"><line x1="252" x2="280" y1="13" y2="13" stroke="#fff" stroke-width="3"/><text x="286" y="18" font-family="Golos Text" font-size="14" font-weight="600" fill="#fff"><tspan class="num pct"></tspan>%</text></g></svg>`,
+  figure:{u:'л',dec:0,v:(c)=>c.l.v},
+  init:()=>({readings:[{d:'2026-09-24',v:2377},{d:'2026-11-23',v:1526}],rate:(2377-1526)/60,price:1.04}),
+  calc(st){const l=last(st.readings),p=prev(st.readings);return{l,p,all:st.readings,days:daysBetween(p.d,l.d),rate:st.rate,price:st.price,pct:l.v/this.cap*100,left:l.v/st.rate}},
+  note:c=>`Хватит на ${fmt(c.left,0)} ${dWord(Math.round(c.left))} при нынешнем темпе.`,
+  rows:[{l:'Сейчас уходит',s:c=>`по последним ${c.days} ${dWord(c.days)}`,u:'л/день',dec:1,v:c=>c.rate},
+        {l:'Отопление в месяц',s:'по текущему темпу и 1,04 €/л',u:'€',dec:0,v:c=>c.rate*30*c.price}],
+  table:{title:'Замеры',head:['Дата','л','Бак'],rows:c=>c.all.map(r=>[dm(r.d),fmt(r.v,0),fmt(r.v/2500*100,0)+'%'])},
+  fields:[{id:'v',label:'Уровень в баке (щуп)',suf:'л',ph:()=>'от 0 до 2 500'},{id:'d',label:'Дата замера',type:'date'}],
+  validate(v,st){const l=last(st.readings);
+    if(isNaN(v.v)||v.v<0||v.v>2500)return{id:'v',msg:'Введите литры от 0 до 2 500'};
+    if(!v.d||v.d<=l.d)return{id:'d',msg:'Дата должна быть позже '+dm(l.d)}},
+  apply(v,st){const l=last(st.readings),days=daysBetween(l.d,v.d);let msg;
+    if(v.v<l.v){st.rate=(l.v-v.v)/days;msg=`Записано: ушло ${fmt(l.v-v.v,0)} л за ${days} ${dWord(days)}`}
+    else if(v.v===l.v)msg='Уровень не изменился, темп прежний';
+    else msg='Уровень выше прошлого: считаю заправкой, темп не менял';
+    st.readings.push({d:v.d,v:v.v});return msg},
+  hero(r,c,o){
+    const p=c.pct/100,from=o.from0?'translateY(144px)':undefined;
+    tween($('.lvl',r),`translateY(${(1-p)*144}px)`,{from,delay:o.from0?200:0,dur:1100});
+    tween($('.mark',r),`translateY(${(1-p)*144}px)`,{from,delay:o.from0?200:0,dur:1100});
+    countTo($('.pct',r),c.pct,0,{from:o.from0?0:undefined,dur:1100,delay:o.from0?200:0});
+  }
+},
+pellets:{
+  title:'Пеллеты',sub:'Силос и поставки. Пример: 8,3 кг в день при 0,26 €/кг.',cap:1000,
+  svg:`<svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Силос с пеллетами"><defs><clipPath id="sclip"><path d="M120 40 H240 L262 150 H98 Z"/></clipPath>
+    <pattern id="pel" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2.2" fill="#D9A441" opacity=".45"/><circle cx="6" cy="6" r="2.2" fill="#D9A441" opacity=".45"/></pattern></defs>
+    <path d="M120 40 H240 L262 150 H98 Z" fill="none" stroke="#1F1608" stroke-width="5" stroke-linejoin="round"/><path d="M112 40 H248" stroke="#1F1608" stroke-width="5"/>
+    <g clip-path="url(#sclip)"><g class="lvl"><rect x="90" y="40" width="180" height="112" fill="#1F1608"/><rect x="90" y="40" width="180" height="112" fill="url(#pel)"/></g></g>
+    <g class="mark"><line x1="104" x2="256" y1="40" y2="40" stroke="#1F1608" stroke-width="2" stroke-dasharray="4 6"/><text x="272" y="45" font-family="Golos Text" font-size="14" font-weight="600" fill="#1F1608">~ <tspan class="num pct"></tspan>%</text></g>
+    <text x="272" y="150" font-family="Golos Text" font-size="13" fill="#1F1608" class="chk"></text></svg>`,
+  figure:{u:'кг в силосе',dec:0,pre:'~ ',v:c=>c.kg},
+  init:()=>({readings:[{d:'2026-10-05',v:83},{d:'2026-11-22',v:43}],price:0.26,rate:(83-43)*10/48}),
+  calc(st){const l=last(st.readings),p=prev(st.readings),days=daysBetween(p.d,l.d);const rate=st.rate;return{l,p,all:st.readings,days,rate,price:st.price,pct:l.v,kg:l.v*10,left:l.v*10/rate}},
+  note:c=>`Хватит на ${fmt(c.left,0)} ${dWord(Math.round(c.left))} при нынешнем темпе.`,
+  rows:[{l:'Средний расход',s:'по проверкам склада',u:'кг/день',dec:1,v:c=>c.rate},{l:'Цена',s:'средневзвешенная',u:'€/кг',dec:2,v:c=>c.price},{l:'Хватит на',s:'при нынешнем темпе',u:'дн.',dec:0,v:c=>c.left}],
+  table:{title:'Проверки склада',head:['Проверка','%','кг'],rows:c=>c.all.map(r=>[dm(r.d),fmt(r.v,0)+'%',fmt(r.v*10,0)])},
+  extra:'<section class="plate"><h2>Поставки</h2><table><thead><tr><th>Дата</th><th>кг</th><th>€</th></tr></thead><tbody><tr><td>05.10.24</td><td>3 000</td><td>780</td></tr><tr><td>01.10.25</td><td>3 200</td><td>832</td></tr></tbody></table><p class="note">Без проверки склада расход между поставками считается по объёму предыдущей.</p></section>',
+  fields:[{id:'v',label:'Остаток в силосе',suf:'%',ph:()=>'от 0 до 100'},{id:'d',label:'Дата проверки',type:'date'}],
+  validate(v,st){const l=last(st.readings);
+    if(isNaN(v.v)||v.v<0||v.v>100)return{id:'v',msg:'Введите проценты от 0 до 100'};
+    if(!v.d||v.d<=l.d)return{id:'d',msg:'Дата должна быть позже '+dm(l.d)}},
+  apply(v,st){const l=last(st.readings),days=daysBetween(l.d,v.d);let msg;
+    if(v.v<l.v){st.rate=(l.v-v.v)*10/days;msg=`Записано: ушло ${fmt((l.v-v.v)*10,0)} кг за ${days} ${dWord(days)}`}
+    else if(v.v===l.v)msg='Остаток не изменился, расход прежний';
+    else msg='Остаток выше прошлого: считаю поставкой, расход не менял';
+    st.readings.push({d:v.d,v:v.v});return msg},
+  hero(r,c,o){
+    const p=c.pct/100,from=o.from0?'translateY(112px)':undefined,dl=o.from0?200:0;
+    tween($('.lvl',r),`translateY(${(1-p)*110}px)`,{from,delay:dl,dur:1100});
+    tween($('.mark',r),`translateY(${(1-p)*110}px)`,{from:o.from0?'translateY(110px)':undefined,delay:dl,dur:1100});
+    countTo($('.pct',r),c.pct,0,{from:o.from0?0:undefined,dur:1100,delay:dl});
+    $('.chk',r).textContent='проверка '+dm(c.l.d);
+  }
+},
+heatpump:{
+  title:'Тепловой насос',sub:'Электричество на отопление и коэффициент JAZ.',
+  svg:`<svg class="appliance" viewBox="0 0 360 150" role="img" aria-label="Шкала коэффициента JAZ"><defs><clipPath id="jclip"><rect x="20" y="60" width="320" height="22" rx="11"/></clipPath></defs>
+    <rect x="20" y="60" width="320" height="22" rx="11" fill="#CFC8F4"/><g clip-path="url(#jclip)"><rect class="jfill" x="20" y="60" width="320" height="22" fill="#fff"/></g>
+    <g class="jmark"><line x1="20" x2="20" y1="46" y2="96" stroke="#fff" stroke-width="4"/><circle cx="20" cy="71" r="9" fill="#fff" stroke="#5B4BC4" stroke-width="3"/>
+      <text x="20" y="34" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="22" fill="#fff"><tspan class="num jv"></tspan></text></g>
+    <text x="20" y="116" font-family="Golos Text" font-size="13" fill="#fff">1</text><text x="340" y="116" text-anchor="end" font-family="Golos Text" font-size="13" fill="#fff">6</text>
+    <text x="20" y="140" font-family="Golos Text" font-size="13" fill="#fff">Воздух 3–4 · Земля 4–5</text></svg>`,
+  figure:{u:'кВт·ч электричества за год',dec:0,v:c=>c.l.el,estimate:true},
+  init:()=>({readings:[{d:'2026-11-23',heat:11400,el:3000}],price:0.30}),
+  calc(st){const l=last(st.readings);return{l,all:st.readings,jaz:l.heat/l.el,price:st.price}},
+  note:c=>'',
+  rows:[{l:'Тепло за год',s:'по счётчику тепла',u:'кВт·ч',dec:0,v:c=>c.l.heat},{l:'Коэффициент JAZ',s:'тепло ÷ электричество',u:'',dec:1,v:c=>c.jaz},{l:'Электричество в месяц',s:'по 0,30 €/кВт·ч',u:'€',dec:0,v:c=>c.l.el*c.price/12}],
+  table:{title:'Записи',head:['Дата','Тепло','Эл.','JAZ'],rows:c=>c.all.map(r=>[dm(r.d),fmt(r.heat,0),fmt(r.el,0),fmt(r.heat/r.el,1)])},
+  fields:[{id:'heat',label:'Тепло за год (счётчик тепла)',suf:'кВт·ч',ph:()=>'например 11 400'},{id:'el',label:'Электричество за год',suf:'кВт·ч',ph:()=>'например 3 000'},{id:'d',label:'Дата',type:'date'}],
+  validate(v){
+    if(isNaN(v.heat)||v.heat<=0)return{id:'heat',msg:'Введите тепло в кВт·ч, больше нуля'};
+    if(isNaN(v.el)||v.el<=0)return{id:'el',msg:'Введите электричество в кВт·ч, больше нуля'};
+    const j=v.heat/v.el;if(j<1||j>8)return{id:'heat',msg:`JAZ получился ${fmt(j,1)}: должен быть от 1 до 8. Проверьте значения`};
+    if(!v.d)return{id:'d',msg:'Укажите дату'}},
+  apply(v,st){st.readings.push({d:v.d,heat:v.heat,el:v.el});return`Записано: JAZ ${fmt(v.heat/v.el,1)}`},
+  hero(r,c,o){
+    const p=(Math.min(6,Math.max(1,c.jaz))-1)/5,dl=o.from0?200:0;
+    tween($('.jfill',r),`translateX(${-(1-p)*320}px)`,{from:o.from0?'translateX(-320px)':undefined,delay:dl,dur:1100});
+    tween($('.jmark',r),`translateX(${p*320}px)`,{from:o.from0?'translateX(0px)':undefined,delay:dl,dur:1100});
+    countTo($('.jv',r),c.jaz,1,{from:o.from0?1:undefined,dur:1100,delay:dl});
+  }
+},
+district:{
+  title:'Центральное',sub:'Тепло от сети (Fernwärme). Счётчик тепла, кВт·ч.',
+  svg:`<svg class="appliance" viewBox="0 0 360 140" role="img" aria-label="Трубопровод с потоком тепла, счётчик на вводе"><defs><clipPath id="pclip"><rect x="10" y="54" width="340" height="42" rx="21"/></clipPath></defs>
+    <rect x="10" y="54" width="340" height="42" rx="21" fill="#7A0E3B"/>
+    <path class="flow" d="M24 75 H336" stroke="#FFB3CF" stroke-width="7" stroke-dasharray="2 18" stroke-linecap="round" fill="none"/>
+    <g clip-path="url(#pclip)"><rect class="slug" x="-40" y="54" width="40" height="42" fill="#FFB3CF" opacity="0"/></g>
+    <rect x="125" y="26" width="110" height="32" rx="6" fill="#fff"/><text x="180" y="48" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="15" fill="#C2185B"><tspan class="num rd"></tspan></text>
+    <text x="180" y="120" text-anchor="middle" font-family="Golos Text" font-size="13" font-weight="600" fill="#fff">кВт·ч</text></svg>`,
+  figure:{u:'кВт·ч за месяц',dec:0,v:c=>c.rate*30},
+  init:()=>({readings:[{d:'2026-10-01',v:40000},{d:'2026-11-01',v:44000},{d:'2026-11-23',v:47000}]}),
+  calc:st=>meterCalc(st.readings),
+  note:()=>'Расход в месяц по текущему темпу.',
+  rows:[{l:'За год выйдет',s:'по текущему темпу',u:'кВт·ч',dec:0,v:c=>c.rate*365},{l:'Тепло в месяц',s:'по текущему темпу',u:'€',dec:0,v:c=>c.rate*30*HEAT_PRICE},{l:'Цена за кВт·ч',s:'из счёта',u:'€',dec:3,v:()=>HEAT_PRICE}],
+  table:{head:['Дата','кВт·ч','в день'],rows:c=>c.all.map((r,i)=>[dm(r.d),fmt(r.v,0),i?fmt(perDay(c.all,i),0):'—'])},
+  fields:[{id:'v',label:'Показание счётчика тепла',suf:'кВт·ч',ph:st=>'от '+fmt(last(st.readings).v,0)},{id:'d',label:'Дата',type:'date'}],
+  validate:(v,st)=>meterValidate(v,st,0),
+  apply(v,st){const l=last(st.readings),days=daysBetween(l.d,v.d);st.readings.push({d:v.d,v:v.v});return`Записано: +${fmt(v.v-l.v,0)} кВт·ч за ${days} ${dWord(days)}`},
+  hero(r,c,o){
+    countTo($('.rd',r),c.l.v,0,{from:o.from0?c.p.v:undefined,dur:1000,delay:o.from0?200:0});
+    if(!RM.matches&&!(o.first)){const s=$('.slug',r);s.animate([{transform:'translateX(0)',opacity:0},{opacity:.9,offset:.15},{opacity:.9,offset:.8},{transform:'translateX(410px)',opacity:0}],{duration:1200,delay:o.from0?250:0,easing:'cubic-bezier(.45,0,.2,1)'})}
+  }
+},
+allocators:{
+  title:'Радиаторы',sub:'Распределители. Единицы, которые пересчитываются в евро по годовой Abrechnung.',
+  svg:`<svg class="appliance" viewBox="0 0 360 170" role="img" aria-label="Радиатор с секциями и счётчиком единиц"><defs><clipPath id="rclip"><rect x="40" y="30" width="22" height="110" rx="11"/><rect x="74" y="30" width="22" height="110" rx="11"/><rect x="108" y="30" width="22" height="110" rx="11"/><rect x="142" y="30" width="22" height="110" rx="11"/><rect x="176" y="30" width="22" height="110" rx="11"/></clipPath></defs>
+    <g fill="none" stroke="#2A0F0C" stroke-width="4"><rect x="40" y="30" width="22" height="110" rx="11"/><rect x="74" y="30" width="22" height="110" rx="11"/><rect x="108" y="30" width="22" height="110" rx="11"/><rect x="142" y="30" width="22" height="110" rx="11"/><rect x="176" y="30" width="22" height="110" rx="11"/></g>
+    <g clip-path="url(#rclip)" fill="#2A0F0C"><rect class="sec" x="40" y="30" width="22" height="110"/><rect class="sec" x="74" y="30" width="22" height="110"/><rect class="sec" x="108" y="30" width="22" height="110"/><rect class="sec" x="142" y="30" width="22" height="110"/><rect class="sec" x="176" y="30" width="22" height="110"/></g>
+    <rect x="30" y="144" width="180" height="10" rx="5" fill="#2A0F0C"/>
+    <rect x="222" y="56" width="110" height="58" rx="8" fill="#2A0F0C"/><text x="277" y="96" text-anchor="middle" font-family="Unbounded" font-weight="600" font-size="22" fill="#F08A7E"><tspan class="num ud"></tspan></text>
+    <text x="277" y="136" text-anchor="middle" font-family="Golos Text" font-size="13" font-weight="600" fill="#2A0F0C">единиц</text></svg>`,
+  figure:{u:'€ за период',dec:2,v:c=>c.delta*c.price},
+  init:()=>({readings:[{d:'2026-08-23',v:0},{d:'2026-11-23',v:360}],price:0.85}),
+  calc(st){const m=meterCalc(st.readings);m.price=st.price;return m},
+  note:c=>`${fmt(c.rate,2)} ед. в день · ${c.days} ${dWord(c.days)} · ${fmt(c.price,2)} €/ед.`,
+  rows:[{l:'Год выйдет',s:'по последнему периоду',u:'ед.',dec:0,v:c=>c.rate*365},{l:'Цена единицы',s:'из Abrechnung',u:'€',dec:2,v:c=>c.price}],
+  table:{head:['Дата','Единиц','За период'],rows:c=>c.all.map((r,i)=>[dm(r.d),fmt(r.v,0),i?'+'+fmt(r.v-c.all[i-1].v,0):'—'])},
+  fields:[{id:'v',label:'Показание распределителей',suf:'ед.',ph:st=>'от '+fmt(last(st.readings).v,0)},{id:'p',label:'Цена единицы (из Abrechnung)',suf:'€',val:st=>String(st.price).replace('.',',')},{id:'d',label:'Дата',type:'date'}],
+  validate(v,st){const e=meterValidate(v,st,0);if(e)return e;if(isNaN(v.p)||v.p<=0)return{id:'p',msg:'Цена больше нуля, например 0,85'}},
+  apply(v,st){const l=last(st.readings),days=daysBetween(l.d,v.d);st.price=v.p;st.readings.push({d:v.d,v:v.v});return`Записано: +${fmt(v.v-l.v,0)} ед. за ${days} ${dWord(days)}`},
+  hero(r,c,o){
+    const lv=Math.min(1,c.rate/6);
+    $$('.sec',r).forEach((el,i)=>tween(el,`translateY(${(1-lv)*110}px)`,{from:o.from0?'translateY(110px)':undefined,delay:(o.from0?150:0)+i*80,dur:900}));
+    countTo($('.ud',r),c.l.v,0,{from:o.from0?0:undefined,dur:1000,delay:o.from0?150:0});
+  }
+},
+other:{
+  title:'Другое',sub:'Любой счётчик с единицей. Показания и расход.',
+  heroHtml:'<div class="flipbar" data-flip></div><p class="unit">единиц</p><p class="note-on" data-note></p>',
+  flip:{cells:6,dec:0,unit:'ед.'},
+  init:()=>({readings:[{d:'2026-10-01',v:2269},{d:'2026-11-23',v:2481}]}),
+  calc:st=>meterCalc(st.readings),
+  value:c=>c.l.v,
+  note:c=>`Показание ${longDate(c.l.d)} · +${fmt(c.delta,0)} ед. за ${c.days} ${dWord(c.days)}`,
+  rows:[{l:'Расход за период',s:'по показаниям',u:'ед.',dec:0,v:c=>c.delta},{l:'В день',s:'в среднем за период',u:'ед.',dec:1,v:c=>c.rate}],
+  table:{head:['Дата','Показание','За период'],rows:c=>c.all.map((r,i)=>[dm(r.d),fmt(r.v,0),i?'+'+fmt(r.v-c.all[i-1].v,0):'—'])},
+  fields:[{id:'v',label:'Показание счётчика',suf:'ед.',ph:st=>'от '+fmt(last(st.readings).v,0)},{id:'d',label:'Дата',type:'date'}],
+  validate:(v,st)=>meterValidate(v,st,0),
+  apply(v,st){const l=last(st.readings),days=daysBetween(l.d,v.d);st.readings.push({d:v.d,v:v.v});return`Записано: +${fmt(v.v-l.v,0)} ед. за ${days} ${dWord(days)}`}
+}
+};
+const ORDER=['oil','gas','pellets','heatpump','district','allocators','other'];
+const SW={oil:['#9C4422','#fff','Масло'],gas:['#7EC8F0','#0B2233','Газ'],pellets:['#D9A441','#1F1608','Пеллеты'],heatpump:['#5B4BC4','#fff','Тепловой насос'],district:['#C2185B','#fff','Центральное'],allocators:['#F08A7E','#2A0F0C','Радиаторы'],other:['#8A8F98','#111','Другое']};
+
+/* ---------- build ---------- */
+const screens=$('#screens'),nav=$('.switch');
+ORDER.forEach(t=>{const b=document.createElement('button');b.dataset.go=t;b.setAttribute('aria-pressed','false');b.style.cssText=`--sw:${SW[t][0]};--swon:${SW[t][1]}`;b.textContent=SW[t][2];nav.append(b)});
+
+function build(t){
+  const S=SCREENS[t];S.st=S.init();
+  const sec=document.createElement('section');sec.dataset.type=t;sec.setAttribute('aria-label',S.title);S.root=sec;
+  const hero=`<header class="hero"><h1>${S.title}</h1><p class="sub">${S.sub}</p>${S.svg||S.heroHtml}</header>`;
+  const fig=S.figure?`<div class="stage"><p class="figure">${S.figure.pre||''}<span class="num"></span> <small>${S.figure.u}</small></p><p class="note" data-note style="color:#000"></p>${S.figure.estimate?'<span class="estimate">оценка: отдельного счётчика нет</span>':''}</div>`:'';
+  const rows=S.rows.map(r=>`<div class="tp-row"><span class="l">${r.l}<small class="sub"></small></span><span class="v"><span class="num"></span>${r.u?' <small>'+r.u+'</small>':''}</span></div>`).join('');
+  const fields=S.fields.map(f=>`<div class="fld"><label for="${t}-${f.id}">${f.label}</label><div class="inp"><input id="${t}-${f.id}" name="${f.id}" ${f.type==='date'?'type="date"':'type="text" inputmode="decimal" autocomplete="off"'} aria-describedby="${t}-${f.id}-e"><span class="suf">${f.suf||''}</span></div><p class="err" id="${t}-${f.id}-e" role="alert"></p></div>`).join('');
+  const form=`<form class="entry" novalidate><h2>Новое показание</h2>${fields}<button class="go" type="submit">Записать</button><p class="status" role="status"></p><button class="reset" type="button">Сбросить к примеру</button></form>`;
+  const chart=S.chart?`<div class="stage"><p class="cap"></p><div class="bars" role="img">${MONTHS.map(()=>'<div class="bar"><i></i></div>').join('')}</div><div class="bars-l">${MONTHS.map(m=>`<span>${m}</span>`).join('')}</div><p class="note" style="color:#3F4549">Декабрь пунктиром: прогноз по последнему темпу.</p></div>`:'';
+  const table=`<div class="stage"><section class="plate"><h2>${S.table.title||'Показания'}</h2><table><thead><tr>${S.table.head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody></tbody></table></section></div>`;
+  sec.innerHTML=hero+fig+`<div class="tp" aria-label="Итоги">${rows}</div>`+form+chart+table+(S.extra?`<div class="stage">${S.extra}</div>`:'');
+  screens.append(sec);
+  if(S.flip)S.flipper=Flip($('[data-flip]',sec),S.flip.cells,S.flip.dec,S.flip.unit);
+  resetForm(t);
+  $('form',sec).addEventListener('submit',e=>{e.preventDefault();submit(t)});
+  $('.reset',sec).addEventListener('click',()=>{S.st=S.init();resetForm(t);$('.status',sec).textContent='Сброшено к примеру.';enter(t)});
+}
+function resetForm(t){const S=SCREENS[t];S.fields.forEach(f=>{const i=$('#'+t+'-'+f.id);i.value=f.type==='date'?TODAY:(f.val?f.val(S.st):'');if(f.ph)i.placeholder=f.ph(S.st);setErr(t,f.id,'')});}
+function setErr(t,id,msg){const i=$('#'+t+'-'+id),box=i.closest('.inp'),e=$('#'+t+'-'+id+'-e');e.textContent=msg;box.classList.toggle('bad',!!msg);i.setAttribute('aria-invalid',msg?'true':'false')}
+
+/* ---------- paint ---------- */
+function paint(t,o={}){
+  const S=SCREENS[t],r=S.root,c=S.calc(S.st);
+  S.hero?.(r,c,o);
+  if(S.flipper){S.flipper.set(S.value(c),{from0:o.from0})}
+  const note=$('[data-note]',r);if(note)note.textContent=S.note(c);
+  if(S.figure){const el=$('.figure .num',r),to=S.figure.v(c),old=el._v;countTo(el,to,S.figure.dec,{from:o.from0?0:undefined,delay:o.from0?250:0,dur:900});if(o.bump&&old!==to)bumpEl(el.parentNode)}
+  S.rows.forEach((rw,i)=>{const row=$$('.tp-row',r)[i],el=$('.num',row),to=rw.v(c),old=el._v;
+    $('.sub',row).textContent=typeof rw.s==='function'?rw.s(c):rw.s;
+    countTo(el,to,rw.dec,{from:o.from0?0:undefined,delay:(o.from0?350:100)+i*90,dur:800});
+    if(o.bump&&old!==undefined&&Math.abs(old-to)>1e-9)setTimeout(()=>bumpEl($('.v',row)),100+i*90)});
+  if(S.chart)paintChart(t,c,o);
+  const tb=$('tbody',r),rows=S.table.rows(c).slice().reverse();
+  tb.innerHTML=rows.map(x=>`<tr>${x.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('');
+  if(o.added)tb.firstElementChild.classList.add('new');
+}
+function paintChart(t,c,o){
+  const S=SCREENS[t],r=S.root,d=S.chart(c,S.st),max=Math.max(...d.vals.slice(0,6),d.fc)*1.05;
+  $('.cap',r).textContent=d.cap;
+  const bars=$$('.bar',r);
+  bars.forEach((b,i)=>{
+    const last=i===6,val=last?d.fc:d.vals[i],inner=$('i',b);
+    b.classList.toggle('fc2',last);
+    if(o.from0){b.style.transition=inner.style.transition='none';b.style.height='0';inner.style.height='0';}
+  });
+  void r.offsetWidth;
+  bars.forEach((b,i)=>{
+    const last=i===6,val=last?d.fc:d.vals[i],inner=$('i',b);
+    b.style.transition=inner.style.transition='';
+    const dl=o.from0?(350+i*70)+'ms':'0ms';b.style.transitionDelay=inner.style.transitionDelay=dl;
+    b.style.height=(val/max*100)+'%';
+    inner.style.height=last?(d.fc?Math.min(100,d.vals[6]/d.fc*100):0)+'%':'100%';
+  });
+  $('.bars',r).setAttribute('aria-label','Расход газа по месяцам, м³: '+MONTHS.map((m,i)=>`${m} ${fmt(i===6?d.fc:d.vals[i],0)}${i===6?' (прогноз)':''}`).join(', '));
+}
+function enter(t){
+  const r=SCREENS[t].root;r.classList.remove('enter');void r.offsetWidth;r.classList.add('enter');
+  paint(t,{from0:true,first:false});
+}
+function show(t){
+  if(!SCREENS[t])t='oil';
+  if(!SCREENS[t].root)build(t);
+  ORDER.forEach(k=>SCREENS[k].root&&SCREENS[k].root.classList.toggle('on',k===t));
+  $$('.switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.go===t)));
+  enter(t);
+}
+
+/* ---------- entry ---------- */
+async function submit(t){
+  const S=SCREENS[t],r=S.root,vals={};
+  S.fields.forEach(f=>{const v=$('#'+t+'-'+f.id).value;vals[f.id]=f.type==='date'?v:parseNum(v)});
+  S.fields.forEach(f=>setErr(t,f.id,''));
+  const e=S.validate(vals,S.st);
+  const status=$('.status',r);
+  if(e){
+    setErr(t,e.id,e.msg);status.textContent='';
+    const box=$('#'+t+'-'+e.id).closest('.inp');box.classList.remove('shake');void box.offsetWidth;box.classList.add('shake');
+    $('#'+t+'-'+e.id).focus();return;
+  }
+  const msg=S.apply(vals,S.st);
+  S.fields.filter(f=>f.type!=='date'&&!f.val).forEach(f=>{$('#'+t+'-'+f.id).value=''});
+  S.fields.forEach(f=>{if(f.ph)$('#'+t+'-'+f.id).placeholder=f.ph(S.st)});
+  status.textContent=msg;
+  const btn=$('.go',r);btn.classList.remove('ok');void btn.offsetWidth;btn.classList.add('ok');
+  document.activeElement?.blur();
+  if(window.scrollY>40){scrollTo({top:0,behavior:RM.matches?'auto':'smooth'});await sleep(RM.matches?0:450)}
+  paint(t,{bump:true,added:true});
+}
+nav.addEventListener('click',e=>{const b=e.target.closest('button[data-go]');if(!b)return;show(b.dataset.go);history.replaceState(null,'','#'+b.dataset.go)});
 show((location.hash||'#oil').slice(1));
 </script>
 </body>
