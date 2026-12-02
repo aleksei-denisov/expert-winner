@@ -2,7 +2,7 @@
 
 Status: **format defined in state version 3 and implemented in the shared code and the web app, switched off**
 together with the heating format (`HEATING_V3` in `public/index.html`, `heatingV3Enabled` in `StateRepository`).
-No screen uses these fields yet. Real accounts keep writing version 2 until the flag is switched on in both clients.
+Only the web onboarding / module settings screen uses `profile.housing` and `modules` so far (behind the same flag). Real accounts keep writing version 2 until the flag is switched on in both clients.
 
 Why inside version 3: version 3 (heating) has not been released to any real account. Putting everything planned
 for the next screens into it means clients are switched over once, and one `upgrade_required` lock-out, instead of
@@ -55,6 +55,8 @@ The rules are the same in `mobile/shared/.../model/HeatingMigration.kt` (`derive
 
 ## Not in this slice
 
-Households (shared access), the offline operation log and `POST /api/sync`, push tokens and server-side
-reminders, the module screens themselves (onboarding, settings, contracts, mortgage). The client-side merge
+The onboarding and module settings screen exists in the web app only, behind the same flag (`setupView` in
+`public/index.html`); the Android screens come next. Not done: contracts and mortgage screens,
+households (shared access), the offline operation log and `POST /api/sync`, push tokens and server-side
+reminders. The client-side merge
 already protects offline records, so `/api/sync` waits until shared households need it.
