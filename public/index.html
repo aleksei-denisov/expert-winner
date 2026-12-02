@@ -632,7 +632,7 @@ let houseAnimated=false;
 function summaryView(){
   const c=summaryCalc();
   if(!c.months.length) return `<header class="hero"><div class="title"><h1>Дом</h1></div><p class="empty-hint">Дом пока пустой. Начните со «Света» — внесите показание счётчика.</p></header>
-  <div class="wrap"><p style="text-align:center;margin:28px 0 0"><button class="link" id="logout">Выйти</button></p></div>`;
+  <div class="wrap">${accountBlock()}</div>`;
   const y=today().slice(0,4), yearSum=c.months.filter(o=>String(Math.floor(o.key/12))===y).reduce((s,o)=>s+o.total,0);
   const cur=c.months.find(o=>o.key===nowK())||{total:0};
   const ORDER=['oil','water','power','nk','rent'];               // top floor -> foundation
@@ -660,7 +660,7 @@ function summaryView(){
   <div class="wrap">
     <p class="note" style="margin-top:-12px">Свет, вода и масло — по расходу и цене. Аренда и Nebenkosten — по датам платежей.${via.length?` ${esc(via.join(', ')).replace(/^./,s=>s.toUpperCase())} ${via.length>1?'оплачиваются':'оплачивается'} через Nebenkosten и отдельно не считается.`:''}</p>
     <section class="plate"><h2>По месяцам, €</h2>${table(['Месяц','Итого, €','Из чего'],rows,'')}<p class="note mute">Звёздочка — текущий месяц: в нём только то, что уже внесено. Цвета полосы — как этажи дома; точные суммы — в подсказке графика.</p></section>
-    <p style="text-align:center;margin:28px 0 0"><button class="link" id="logout">Выйти</button></p>
+    ${accountBlock()}
   </div>`;
 }
 function summaryBind(){
@@ -728,12 +728,78 @@ const TOKEN_KEY='home_token';
 const getToken=()=>{try{return localStorage.getItem(TOKEN_KEY)}catch(e){return null}};
 const setToken=t=>{try{t?localStorage.setItem(TOKEN_KEY,t):localStorage.removeItem(TOKEN_KEY)}catch(e){}};
 const authHeaders=()=>{const t=getToken();return t?{Authorization:'Bearer '+t}:{};};
+/* Without an account: data stays in this browser (localStorage) until the user signs up or logs in. */
+const LOCAL_MODE='home_local_mode', LOCAL_DATA='home_local';
+const DEFAULT_STATE=JSON.stringify(S);
+const isLocal=()=>{try{return !getToken()&&localStorage.getItem(LOCAL_MODE)==='1';}catch(e){return false;}};
+function saveLocal(){ try{localStorage.setItem(LOCAL_DATA,JSON.stringify({data:S}));return true;}catch(e){return false;} }
+function loadLocal(){
+  let d=null; try{const t=localStorage.getItem(LOCAL_DATA); d=t?JSON.parse(t).data:null;}catch(e){}
+  S=d||JSON.parse(DEFAULT_STATE); REV=0; BASE=null; norm(); render();
+  setStatus('Работает без аккаунта: данные только на этом устройстве.');
+}
+/* Signing up or in: what was entered without an account is queued as pending and goes to the server on load. */
+function adoptLocal(){
+  try{
+    const t=localStorage.getItem(LOCAL_DATA);
+    const d=t?JSON.parse(t).data:null;
+    if(d) localStorage.setItem('home_pending',JSON.stringify({rev:-1,data:d,base:null,adopt:true}));
+    localStorage.removeItem(LOCAL_DATA); localStorage.removeItem(LOCAL_MODE);
+  }catch(e){}
+}
+function accountBlock(){
+  return isLocal()
+    ? `<p class="note">Вы работаете без аккаунта: данные хранятся только в этом браузере. Если очистить данные сайта или сменить устройство, они пропадут. Создайте аккаунт — всё, что внесено, перенесётся на сервер.</p><p style="text-align:center;margin:12px 0 0"><button class="link" id="logout">Создать аккаунт или войти</button></p>`
+    : `<p style="text-align:center;margin:28px 0 0"><button class="link" id="logout">Выйти</button></p>`;
+}
 async function api(method, body){
   const r = await fetch('/api/state', {method, credentials:'same-origin', headers:{'Content-Type':'application/json','X-State-Schema':String(SCHEMA),...authHeaders()}, body: body?JSON.stringify(body):undefined});
   if (r.status===401) { setToken(null); showLogin(); throw new Error('401'); }
   return r;
 }
 let lastFocus=null, busy=false;
+let BASE=null; // JSON text of the last copy synced with the server: the base for merging offline records
+/* Three-way merge, used when records were entered offline and the server state changed meanwhile
+   (another device saved first). Nothing entered offline is thrown away. Same algorithm as
+   mobile/shared/.../model/StateMerge.kt (mergeState) — keep them in step.
+   - only one side changed a value: that side wins; both objects: merge key by key;
+   - both lists: keep the server's items, add what the offline side added, drop what it removed
+     (an edit is a remove plus an add); lists of dated records stay sorted by date;
+   - two different scalar values: the server value stays (it is newer than the offline copy).
+   Without a base nothing can be told as removed, so lists are simply united. */
+function stateSame(a,b){
+  const canon=v=>v===undefined?'undefined':JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
+  return canon(a)===canon(b);
+}
+function mergeState(base, server, pending){
+  const same=stateSame;
+  const isObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+  const has=(list,item)=>list.some(x=>same(x,item));
+  const dateKey=e=>{const raw=Array.isArray(e)?e[0]:(isObj(e)?e.d:undefined);return typeof raw==='string'&&raw.length>=10&&raw[4]==='-'?raw:null;};
+  const mergeLists=(b,sv,pd)=>{
+    b=Array.isArray(b)?b:[];
+    const out=sv.filter(it=>!(has(b,it)&&!has(pd,it)));
+    for(const it of pd) if(!has(b,it)&&!has(out,it)) out.push(it);
+    const keys=out.map(dateKey);
+    if(!out.length||keys.some(k=>k===null)) return out;
+    return out.map((it,i)=>({it,i,k:keys[i]})).sort((x,y)=>x.k<y.k?-1:x.k>y.k?1:x.i-y.i).map(x=>x.it);
+  };
+  if(same(pending,base)) return server;
+  if(same(server,base)) return pending;
+  if(same(server,pending)) return server;
+  if(server===undefined) return pending;
+  if(pending===undefined) return server;
+  if(isObj(server)&&isObj(pending)){
+    const b=isObj(base)?base:undefined, out={};
+    for(const k of new Set([...Object.keys(server),...Object.keys(pending)])){
+      const m=mergeState(b?b[k]:undefined,server[k],pending[k]);
+      if(m!==undefined) out[k]=m;
+    }
+    return out;
+  }
+  if(Array.isArray(server)&&Array.isArray(pending)) return mergeLists(base,server,pending);
+  return server;
+}
 async function commit(msg, mutate, focusId, action){
   if(busy) return; busy=true;
   try{
@@ -750,6 +816,12 @@ window.addEventListener('beforeunload',e=>{
 });
 async function push(msg, mutate, action){
   setStatus('Сохраняю…');
+  if(isLocal()){
+    syncHeating(S);
+    if(saveLocal()) setStatus(msg+' Сохранено на этом устройстве.','ok',action);
+    else setStatus('Не удалось сохранить: браузер не даёт хранить данные на этом устройстве.','err');
+    return;
+  }
   try{
     syncHeating(S);
     let r = await api('PUT', {rev: REV, data: S});
@@ -759,12 +831,16 @@ async function push(msg, mutate, action){
       return;
     }
     if (r.status===409 && mutate){            // changed on another device: take fresh data, re-apply this change once
-      const g = await api('GET'); const j = await g.json(); S=j.data; REV=j.rev; norm(); mutate(); render();
+      const g = await api('GET'); const j = await g.json(); S=j.data; REV=j.rev; BASE=JSON.stringify(j.data); norm(); mutate(); render();
+      r = await api('PUT', {rev: REV, data: S});
+    } else if (r.status===409){               // records entered offline: merge them into the fresh data, push once more
+      const g = await api('GET'); const j = await g.json(); const ours=S;
+      S=mergeState(BASE?JSON.parse(BASE):null, j.data, ours); REV=j.rev; BASE=JSON.stringify(j.data); norm(); render();
       r = await api('PUT', {rev: REV, data: S});
     }
-    if (r.status===409){ await load(true); setStatus('Данные изменились на другом устройстве. Показаны свежие — проверьте последнюю запись.','err'); return; }
+    if (r.status===409){ keepPending(); await load(true); setStatus('Данные изменились на другом устройстве. Запись сохранена на телефоне — отправлю при следующей загрузке.','err'); return; }
     if (!r.ok) throw new Error('server');
-    REV = (await r.json()).rev; clearPending();
+    REV = (await r.json()).rev; BASE=JSON.stringify(S); clearPending();
     setStatus(msg+' Сохранено.','ok',action);
   }catch(e){
     if(e.message==='401') return;
@@ -772,22 +848,30 @@ async function push(msg, mutate, action){
     setStatus('Нет связи. Запись сохранена на телефоне — отправлю, когда появится интернет.','wait',{label:'Отправить сейчас',fn:retryPending});
   }
 }
-function keepPending(){ try{localStorage.setItem('home_pending',JSON.stringify({rev:REV,data:S}));}catch(e){} }
+function keepPending(){ try{localStorage.setItem('home_pending',JSON.stringify({rev:REV,data:S,base:BASE}));}catch(e){} }
 function clearPending(){ try{localStorage.removeItem('home_pending');}catch(e){} }
 function getPending(){ try{return JSON.parse(localStorage.getItem('home_pending')||'null');}catch(e){return null;} }
-async function retryPending(){ const p=getPending(); if(!p) return; S=p.data; REV=p.rev; render(); await push('Записи, внесённые без связи, отправлены.', null); }
+async function retryPending(){ const p=getPending(); if(!p) return; S=p.data; REV=p.rev; BASE=p.base||null; render(); await push('Записи, внесённые без связи, отправлены.', null); }
 async function load(keepStatus){
+  if(isLocal()){ loadLocal(); return; }
   try{
     const r = await api('GET');
-    if (r.status===404){ REV=0; const p=getPending(); if(p&&p.rev===0){S=p.data;} render(); setStatus('На сервере пока пусто. Внесите первое показание — при сохранении всё запишется.'); return; }
+    if (r.status===404){ REV=0; const p=getPending(); if(p&&p.adopt){ S=p.data; BASE=null; norm(); render(); await push('Данные с этого устройства перенесены в аккаунт.', null); return; } if(p&&p.rev===0){S=p.data;} render(); setStatus('На сервере пока пусто. Внесите первое показание — при сохранении всё запишется.'); return; }
     if (!r.ok) throw new Error('server '+r.status);
-    const j = await r.json(); S = j.data; REV = j.rev;
+    const j = await r.json(); S = j.data; REV = j.rev; BASE = JSON.stringify(j.data);
     const p=getPending();
-    if(p && !keepStatus){ if(p.rev===REV){ S=p.data; render(); await push('Записи, внесённые без связи, отправлены.', null); return; } clearPending(); render(); setStatus('Записи, внесённые без связи, устарели: данные изменились на другом устройстве. Внесите их ещё раз.','err'); return; }
+    if(p && !keepStatus){
+      if(p.rev===REV){ S=p.data; BASE=p.base||BASE; render(); await push('Записи, внесённые без связи, отправлены.', null); return; }
+      // another device saved while this one was offline: merge the offline records in, never discard them
+      const server=S; S=mergeState(p.base?JSON.parse(p.base):null, server, p.data); norm();
+      if(stateSame(S,server)){ clearPending(); render(); setStatus(''); return; }
+      keepPending(); render(); await push(p.adopt?'Данные с этого устройства добавлены в аккаунт.':'Записи, внесённые без связи, добавлены к данным с другого устройства и отправлены.', null); return;
+    }
     render(); if(!keepStatus) setStatus('');
   }catch(e){ if(e.message!=='401') setStatus('Не удалось загрузить данные. Проверьте интернет и обновите страницу.',true); }
 }
 let regMode=false;
+function hasLocalData(){ try{return !!localStorage.getItem(LOCAL_DATA);}catch(e){return false;} }
 function showLogin(err){
   document.body.dataset.w='sum';
   $('tabs').innerHTML=''; $('hdr').innerHTML=''; setStatus('');
@@ -798,14 +882,17 @@ function showLogin(err){
       <p class="mute ${err?'bad':''}" id="lerr" role="alert" style="margin:0">${err||(regMode?'Логин — 3–64 символа: буквы, цифры, точка, дефис, @ или +. Пароль — от 6 знаков.':'На этом устройстве вход сохранится на 90 дней.')}</p>
       <button class="btn" id="lbtn">${regMode?'Создать аккаунт':'Войти'}</button>
       <button type="button" class="link" id="lswitch" style="text-align:center">${regMode?'У меня уже есть аккаунт':'Создать аккаунт'}</button>
+      <button type="button" class="link" id="llocal" style="text-align:center">Продолжить без аккаунта</button>
+      <p class="mute" style="margin:0;font-size:.85em">${hasLocalData()?'Данные, внесённые на этом устройстве без аккаунта, после входа добавятся в аккаунт.':'Без аккаунта данные хранятся только в этом браузере; позже их можно перенести в аккаунт.'}</p>
     </form></section>`;
   $('lswitch').onclick=()=>{regMode=!regMode;showLogin();};
+  $('llocal').onclick=()=>{ try{localStorage.setItem(LOCAL_MODE,'1');}catch(e){} loadLocal(); };
   $('f_login').onsubmit=async e=>{e.preventDefault();
     $('lbtn').disabled=true; $('lbtn').textContent='Проверяю…';
     const path=regMode?'/api/register':'/api/login';
     try{
       const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:$('lg').value.trim(),password:$('pw').value})});
-      if(r.ok){const j=await r.json().catch(()=>null);setToken(j&&j.token?j.token:null);regMode=false;load();return;}
+      if(r.ok){const j=await r.json().catch(()=>null);setToken(j&&j.token?j.token:null);regMode=false;adoptLocal();load();return;}
       if(r.status===400) showLogin('Логин — 3–64 символа (буквы, цифры, точка, дефис, @ или +), пароль — от 6 знаков.');
       else if(r.status===409) showLogin('Такой логин уже занят. Выберите другой.');
       else if(r.status===401) showLogin(regMode?'':'Не подошёл логин или пароль. Попробуйте ещё раз.');
@@ -814,7 +901,7 @@ function showLogin(err){
     }catch(err){ showLogin('Нет связи с сервером. Проверьте интернет.'); }
   };
 }
-async function logout(){ try{await fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:authHeaders()});}catch(e){} setToken(null); showLogin('Вы вышли.'); }
+async function logout(){ if(isLocal()){ regMode=true; showLogin(); return; } clearPending(); try{await fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:authHeaders()});}catch(e){} setToken(null); showLogin('Вы вышли.'); }
 window.addEventListener('online',()=>{ if(getPending()) retryPending(); });
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&getPending()) retryPending(); });
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1)||'sum';if(h!==tab){tab=h;setStatus('');render();window.scrollTo(0,0);}});

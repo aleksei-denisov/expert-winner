@@ -162,14 +162,18 @@ fun SettingsScreen(model: AppModel, dark: Boolean) {
 
             Plate(dark = dark, title = "Аккаунт") {
                 Text(
-                    "Выход завершит сеанс на этом телефоне.",
+                    if (model.localMode) {
+                        "Вы работаете без аккаунта: данные только на этом телефоне. Создайте аккаунт или войдите — они перенесутся на сервер и появятся на других устройствах."
+                    } else {
+                        "Выход завершит сеанс на этом телефоне."
+                    },
                     color = mute,
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                 )
                 Spacer(Modifier.height(12.dp))
                 GhostButton(
-                    text = "Выйти из аккаунта",
+                    text = if (model.localMode) "Создать аккаунт или войти" else "Выйти из аккаунта",
                     dark = dark,
                     onClick = { model.logout() },
                     modifier = Modifier.fillMaxWidth(),
