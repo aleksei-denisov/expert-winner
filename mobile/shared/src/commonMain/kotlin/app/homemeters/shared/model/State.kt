@@ -40,7 +40,7 @@ data class HomeState(
 val MODULE_IDS = listOf("power", "water", "heating", "rent", "nk")
 
 /**
- * [housing]: "" = not chosen yet, "rent", "own" (no payments) or "mortgage".
+ * [housing]: "" = not chosen yet, "none" = no housing expenses (meters only), "rent", "own" (no payments) or "mortgage".
  * [showHouse]: draw the house on the summary screen (off by default).
  */
 @Serializable

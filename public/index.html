@@ -188,6 +188,11 @@ details[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}
 .big small{font:600 16px var(--text)}
 
 /* bottom bar */
+.opt{display:grid;grid-template-columns:24px 1fr;gap:14px;align-items:start;padding:12px 0;cursor:pointer}
+.opt+.opt{border-top:1px solid rgba(0,0,0,.12)}
+.opt input{width:24px;height:24px;margin:2px 0 0;flex:none}
+.opt b{display:block;font-size:1.05em}
+.opt small{display:block;margin-top:2px;line-height:1.35}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#151617;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));display:flex;justify-content:center}
 .nav div{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;width:100%;max-width:520px}
 .nav a{--sw:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:56px;border-radius:10px;color:#fff;text-decoration:none;font:600 14px/1 var(--text)}
@@ -628,7 +633,7 @@ function payBind(kind){
 /* ---------- summary ---------- */
 const SERIES=[['rent','Аренда','--s-rent'],['nk','Nebenkosten','--s-nk'],['power','Свет','--s-power'],['water','Вода','--s-water'],['oil','Масло','--s-oil']];
 function summaryCalc(){
-  const m=new Map(), part={}, add=(k,cat,v,partial)=>{if(!v)return;if(!m.has(k))m.set(k,{key:k});const o=m.get(k);o[cat]=(o[cat]||0)+v;if(partial)(part[cat]=part[cat]||new Set()).add(k);};
+  const m=new Map(), part={}, add=(k,cat,v,partial)=>{if(!v||!modOn(cat==='oil'?'heating':cat))return;if(!m.has(k))m.set(k,{key:k});const o=m.get(k);o[cat]=(o[cat]||0)+v;if(partial)(part[cat]=part[cat]||new Set()).add(k);};
   for(const id of ['power','water']){const M=S.meters[id]; if(!M||M.nk) continue; meterCalc(M).months.forEach(o=>add(o.key,id,o.cost,o.partial));}
   if(!S.oil.nk){const c=oilCalc(); if(c.ppl) c.months.forEach(o=>add(o.key,'oil',o.qty*c.ppl,o.partial));}
   allPayments('rent').forEach(x=>add(ym(pd(x.d)),'rent',x.eur));
@@ -729,17 +734,100 @@ function delBind(fn,msg){
     else {b.dataset.sure=1;b.classList.add('confirm');b.textContent='Удалить?';setTimeout(()=>{if(b.isConnected&&b.dataset.sure){delete b.dataset.sure;b.classList.remove('confirm');b.innerHTML=icon('x');}},4000);}
   });
 }
+/* ---------- modules (state v3: S.modules, S.profile; docs/data-model.md) ----------
+   Which sections the person tracks. Only active together with the v3 format (HEATING_V3);
+   until then every section is shown, as before. */
+const MOD_INFO=[
+  ['power','Свет','Показания счётчика электричества, расход, прогноз и стоимость.'],
+  ['water','Вода','Показания водосчётчика: расход и стоимость.'],
+  ['heating','Масло и отопление','Уровень в баке, заправки, сколько хватит.'],
+  ['rent','Аренда','Платежи за жильё арендодателю.'],
+  ['nk','Nebenkosten','Доплаты арендодателю за коммунальные услуги.'],
+];
+const HOUSING_INFO=[
+  ['rent','Снимаю жильё','Аренда и Nebenkosten арендодателю.'],
+  ['own','Своё жильё, без платежей','Дом полностью ваш: учитываются только счётчики и расходы.'],
+  ['mortgage','Своё жильё, плачу ипотеку','Остаток и платежи по ипотеке (экран появится позже).'],
+];
+const modOn=id=>!HEATING_V3||!Array.isArray(S.modules)||S.modules.includes(id);
+const needsSetup=()=>HEATING_V3&&!Array.isArray(S.modules);
+const MOD_OF_TAB={power:'power',water:'water',oil:'heating',rent:'rent',nk:'nk'};
+const tabAllowed=t=>t==='sum'||t==='setup'||modOn(MOD_OF_TAB[t]);
+function setupView(){
+  const first=needsSetup(), on=m=>first?true:S.modules.includes(m);
+  const h=(S.profile&&S.profile.housing)||'';
+  const exp=h==='none'?'no':(h?'yes':'');
+  const opt=(type,name,v,l,d,checked,extra)=>`<label class="opt" ${extra||''}><input type="${type}" name="${name}" value="${v}" ${checked?'checked':''}><span><b>${l}</b><small class="mute">${d}</small></span></label>`;
+  return `
+  <header class="hero"><div class="title"><h1>${first?'Добро пожаловать':'Что отслеживать'}</h1></div>
+    <p class="note">${first?'Отметьте, что вам нужно, — остальное не будет мешать. ':''}Это можно изменить позже в разделе «Дом». Данные скрытых разделов не удаляются.</p></header>
+  <div class="wrap">
+    <form id="f_setup" novalidate>
+      <section class="plate"><h2>Вести учёт расходов на жильё?</h2>
+        ${opt('radio','exp','yes','Да','Аренда, ипотека или своё жильё — вместе с общей стоимостью дома.',exp==='yes')}
+        ${opt('radio','exp','no','Нет, только счётчики','Свет, вода или отопление — без расходов на жильё.',exp==='no')}
+      </section>
+      <section class="plate" id="sec_housing" style="display:none"><h2>Тип жилья</h2>
+        ${HOUSING_INFO.map(([v,l,d])=>opt('radio','housing',v,l,d,h===v)).join('')}
+      </section>
+      <section class="plate"><h2>Что отслеживать</h2>
+        ${MOD_INFO.map(([v,l,d])=>opt('checkbox','mod',v,l,d,on(v),`id="row_${v}"`)).join('')}
+      </section>
+      <p class="ferr bad" id="setup-err" hidden></p>
+      <p><button class="btn" id="setupSave">${first?'Готово':'Сохранить'}</button>${first?'':' <button type="button" class="link" id="setupCancel">Отмена</button>'}</p>
+    </form>
+  </div>`;
+}
+function setupBind(){
+  const first=needsSetup();
+  const val=n=>{const r=document.querySelector(`input[name=${n}]:checked`);return r?r.value:'';};
+  const box=id=>document.querySelector(`input[name=mod][value=${id}]`);
+  // Аренда и Nebenkosten are offered only to people who rent (or, when editing, if they were already on).
+  const sync=()=>{
+    const exp=val('exp'), hs=val('housing');
+    $('sec_housing').style.display=exp==='yes'?'':'none';
+    const rent=(exp==='yes'&&hs==='rent')||(!first&&!exp);
+    for(const id of ['rent','nk']) $('row_'+id).style.display=rent?'':'none';
+    $('setup-err').hidden=true;
+  };
+  document.querySelectorAll('input[name=exp]').forEach(r=>r.onchange=sync);
+  document.querySelectorAll('input[name=housing]').forEach(r=>r.onchange=()=>{
+    for(const id of ['rent','nk']) box(id).checked=r.value==='rent';     // a first guess; can be changed
+    sync();
+  });
+  sync();
+  if($('setupCancel')) $('setupCancel').onclick=()=>{location.hash='sum';};
+  $('f_setup').onsubmit=e=>{
+    e.preventDefault();
+    const exp=val('exp'), hs=val('housing'), err=$('setup-err');
+    const fail=t=>{err.textContent=t;err.hidden=false;};
+    if(first&&!exp) return fail('Ответьте, нужно ли вести расходы на жильё.');
+    if(exp==='yes'&&!hs) return fail('Выберите тип жилья.');
+    const mods=MOD_INFO.map(m=>m[0]).filter(id=>$('row_'+id).style.display!=='none'&&box(id).checked);
+    if(!mods.length) return fail('Выберите хотя бы один раздел.');
+    const housing=exp==='no'?'none':exp==='yes'?hs:'';
+    tab='sum'; location.hash='sum';
+    commit(first?'Готово. Всё настроено.':'Настройки сохранены.',()=>{
+      S.modules=mods; S.profile=S.profile||{housing:'',showHouse:false}; S.profile.housing=housing;
+    });
+  };
+}
 const NAV=[['sum','Дом','n-sum'],['power','Свет','n-power'],['water','Вода','n-water'],['oil','Масло','n-oil'],['rent','Платежи','n-pay']];
-const TABS=[['sum'],['power'],['water'],['oil'],['rent'],['nk']];
+const TABS=[['sum'],['power'],['water'],['oil'],['rent'],['nk'],['setup']];
 function render(){
   norm();
-  if(!TABS.some(t=>t[0]===tab)) tab='sum';
-  document.body.dataset.w=tab;
+  if(needsSetup()) tab='setup';                       // a new account chooses what to track first
+  if(!TABS.some(t=>t[0]===tab)||!tabAllowed(tab)) tab='sum';
+  document.body.dataset.w=tab==='setup'?'sum':tab;
   const navActive = tab==='nk'?'rent':tab;
-  $('tabs').innerHTML=NAV.map(([id,l,cls])=>`<a href="#${id}" class="${cls}" ${id===navActive?'aria-current="page"':''}><span class="sw" aria-hidden="true"></span>${l}</a>`).join('');
+  const navItems = tab==='setup'&&needsSetup() ? [] : NAV.filter(([id])=>id==='sum'||(id==='rent'?(modOn('rent')||modOn('nk')):modOn(MOD_OF_TAB[id])))
+    .map(([id,l,cls])=>id==='rent'&&!modOn('rent')?['nk',l,cls]:[id,l,cls]);
+  $('tabs').style.cssText=`grid-template-columns:repeat(${Math.max(navItems.length,1)},1fr)`;
+  $('tabs').innerHTML=navItems.map(([id,l,cls])=>`<a href="#${id}" class="${cls}" ${id===navActive||(id==='nk'&&navActive==='rent')?'aria-current="page"':''}><span class="sw" aria-hidden="true"></span>${l}</a>`).join('');
   try{ document.querySelector('meta[name=theme-color]').content = css('--c') || '#E3E5E6'; }catch(e){}
   if(chart){chart.destroy();chart=null;}
-  if(tab==='sum'){$('view').innerHTML=summaryView();summaryBind();}
+  if(tab==='setup'){$('view').innerHTML=setupView();setupBind();}
+  else if(tab==='sum'){$('view').innerHTML=summaryView();summaryBind();}
   else if(tab==='rent'||tab==='nk'){$('view').innerHTML=payView(tab);payBind(tab);}
   else if(tab==='oil'){$('view').innerHTML=oilView();oilBind();}
   else {$('view').innerHTML=meterView(tab);meterBind(tab);}
@@ -771,9 +859,10 @@ function adoptLocal(){
   }catch(e){}
 }
 function accountBlock(){
-  return isLocal()
+  const setup=HEATING_V3?`<p style="text-align:center;margin:20px 0 0"><a class="link" href="#setup">Что отслеживать</a></p>`:'';
+  return setup+(isLocal()
     ? `<p class="note">Вы работаете без аккаунта: данные хранятся только в этом браузере. Если очистить данные сайта или сменить устройство, они пропадут. Создайте аккаунт — всё, что внесено, перенесётся на сервер.</p><p style="text-align:center;margin:12px 0 0"><button class="link" id="logout">Создать аккаунт или войти</button></p>`
-    : `<p style="text-align:center;margin:28px 0 0"><button class="link" id="logout">Выйти</button></p>`;
+    : `<p style="text-align:center;margin:28px 0 0"><button class="link" id="logout">Выйти</button></p>`);
 }
 async function api(method, body){
   const r = await fetch('/api/state', {method, credentials:'same-origin', headers:{'Content-Type':'application/json','X-State-Schema':String(SCHEMA),...authHeaders()}, body: body?JSON.stringify(body):undefined});
