@@ -16,8 +16,8 @@ const grab = (name) => {
   return html.slice(a, i + 1);
 };
 const HEATING_V3_FLAG = /const HEATING_V3 = (true|false);/.exec(html)[1] === 'true';
-const { migrateHeating, syncHeating } = new Function(
-  `const HEATING_V3 = ${HEATING_V3_FLAG};\n${grab('migrateHeating')}\n${grab('syncHeating')}\nreturn { migrateHeating, syncHeating };`,
+const { migrateHeating, syncHeating, derivedModules, migrateProfile } = new Function(
+  `const HEATING_V3 = ${HEATING_V3_FLAG};\n${grab('migrateHeating')}\n${grab('syncHeating')}\n${grab('derivedModules')}\n${grab('migrateProfile')}\nreturn { migrateHeating, syncHeating, derivedModules, migrateProfile };`,
 )();
 const v2 = (oil) => ({ v: 2, meters: {}, oil: { tankL: 3000, heightCm: 150, nk: false, entries: [], ...oil }, nk: {}, rent: {} });
 const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -97,6 +97,62 @@ test('syncHeating copies edits of the oil screen into the oil source before a sa
   } else {
     assert.deepEqual(S.heating, before, 'with the flag off sync changes nothing');
   }
+});
+
+// ---- profile / modules / contracts / mortgage (same vectors as ProfileModulesTest.kt) ----
+const full = (over) => ({ v: 3, meters: { power: { readings: [], price: 0 }, water: { readings: [], price: 0 } },
+  oil: { entries: [] }, nk: { payments: [] }, rent: { payments: [] }, ...over });
+const existing = () => full({ meters: { power: { readings: [['2026-10-01', 100]], price: 0 }, water: { readings: [], price: 0 } },
+  rent: { monthly: 1200, payments: [{ d: '2026-11-01', eur: 1200 }] } });
+
+test('profile: flag off adds nothing', () => {
+  const S = existing();
+  migrateProfile(S, false);
+  assert.equal(S.profile, undefined);
+  assert.equal(S.modules, undefined);
+  assert.equal(S.contracts, undefined);
+});
+
+test('profile: new account has no modules chosen yet and housing is empty', () => {
+  const S = full({});
+  migrateProfile(S, true);
+  assert.equal(S.modules, undefined);
+  assert.equal(S.profile.housing, '');
+  assert.deepEqual(S.contracts, []);
+});
+
+test('profile: existing account keeps its screens (modules derived from data, housing rent)', () => {
+  const S = existing();
+  migrateProfile(S, true);
+  assert.deepEqual(S.modules, ['power', 'rent']);
+  assert.equal(S.profile.housing, 'rent');
+});
+
+test('profile: chosen modules and housing are kept', () => {
+  const S = existing();
+  S.modules = ['heating']; S.profile = { housing: 'own', showHouse: false };
+  migrateProfile(S, true);
+  assert.deepEqual(S.modules, ['heating']);
+  assert.equal(S.profile.housing, 'own');
+});
+
+test('profile: idempotent, and contracts/mortgage written by another client are kept', () => {
+  const S = existing();
+  S.contracts = [{ id: 'c1', target: 'power', end: '2027-03-31' }];
+  S.mortgage = { lender: 'Bank', balance: 250000 };
+  migrateProfile(S, true);
+  const once = copy(S);
+  migrateProfile(S, true);
+  assert.deepEqual(S, once);
+  assert.equal(S.contracts.length, 1);
+  assert.equal(S.mortgage.lender, 'Bank');
+});
+
+test('derivedModules: heating counts for oil data, an oil nk flag or any heating source', () => {
+  assert.deepEqual(derivedModules(full({ oil: { entries: [{ d: '2026-01-10', cm: 95 }] } })), ['heating']);
+  assert.deepEqual(derivedModules(full({ oil: { entries: [], nk: true } })), ['heating']);
+  assert.deepEqual(derivedModules(full({ heating: { sources: [{ id: 'gas1' }] } })), ['heating']);
+  assert.equal(derivedModules(full({})), null);
 });
 
 console.log(`\n${n} web migration checks passed (HEATING_V3 is ${HEATING_V3_FLAG})`);

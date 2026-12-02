@@ -13,6 +13,9 @@ import kotlinx.serialization.json.jsonObject
 const val STATE_V2 = 2
 const val STATE_V3 = 3
 
+/** Keys that exist only in the v3 format; the v2 wire format never carries them. */
+private val V3_ONLY_KEYS = setOf("heating", "profile", "modules", "contracts", "mortgage")
+
 /** Builds the heating source that mirrors the oil tank, or null if there is no oil data at all. */
 private fun Oil.asSourceOrNull(): HeatingSource? {
     val hasData = entries.isNotEmpty() || nk || tankL != Oil().tankL || heightCm != Oil().heightCm
@@ -34,6 +37,26 @@ private fun Oil.asSourceOrNull(): HeatingSource? {
 fun HeatingSource.toOil(): Oil = Oil(tankL = tankL, heightCm = heightCm, nk = nk, entries = entries)
 
 /**
+ * Which modules an existing account already uses, so that switching the v3 format on changes nothing
+ * on the screens: a module counts when it holds data. Null when nothing is in use yet (new account).
+ */
+fun HomeState.derivedModules(): List<String>? {
+    val used = buildList {
+        if (meters.power.readings.isNotEmpty() || meters.power.price > 0.0) add("power")
+        if (meters.water.readings.isNotEmpty() || meters.water.price > 0.0) add("water")
+        if (oil.entries.isNotEmpty() || oil.nk || heating.sources.isNotEmpty()) add("heating")
+        if (rent.payments.isNotEmpty() || rent.monthly > 0.0) add("rent")
+        if (nk.payments.isNotEmpty() || nk.monthly > 0.0) add("nk")
+    }
+    return used.ifEmpty { null }
+}
+
+/** The profile of an existing account: rent payments mean the person rents. */
+private fun HomeState.derivedProfile(): Profile =
+    if (profile.housing.isEmpty() && (rent.payments.isNotEmpty() || rent.monthly > 0.0)) profile.copy(housing = "rent")
+    else profile
+
+/**
  * Brings a decoded state to the in-memory shape the app uses. If a v3 document carries an oil
  * source, its tank data wins over the (possibly older) `oil` field.
  */
@@ -51,12 +74,17 @@ fun HomeState.toWire(heatingV3: Boolean): JsonObject {
     val full = HomeJson.encodeToJsonElement(
         HomeState.serializer(),
         if (heatingV3) {
-            copy(v = STATE_V3, heating = Heating(listOfNotNull(oil.asSourceOrNull()) + heating.sources.filter { it.type != "oil" }))
+            copy(
+                v = STATE_V3,
+                heating = Heating(listOfNotNull(oil.asSourceOrNull()) + heating.sources.filter { it.type != "oil" }),
+                profile = derivedProfile(),
+                modules = modules ?: derivedModules(),
+            )
         } else {
-            copy(v = STATE_V2, heating = Heating())
+            copy(v = STATE_V2, heating = Heating(), profile = Profile(), modules = null, contracts = emptyList(), mortgage = null)
         },
     ).jsonObject
-    return if (heatingV3) full else JsonObject(full.filterKeys { it != "heating" })
+    return if (heatingV3) full else JsonObject(full.filterKeys { it !in V3_ONLY_KEYS })
 }
 
 /** Decodes a state from JSON text and upgrades it to the in-memory shape. */

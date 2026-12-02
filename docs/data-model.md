@@ -1,0 +1,60 @@
+# Data model: profile, modules, contracts, mortgage
+
+Status: **format defined in state version 3 and implemented in the shared code and the web app, switched off**
+together with the heating format (`HEATING_V3` in `public/index.html`, `heatingV3Enabled` in `StateRepository`).
+No screen uses these fields yet. Real accounts keep writing version 2 until the flag is switched on in both clients.
+
+Why inside version 3: version 3 (heating) has not been released to any real account. Putting everything planned
+for the next screens into it means clients are switched over once, and one `upgrade_required` lock-out, instead of
+one per feature. Fields added after the release will need their own version.
+
+## New keys (all optional; absent in version 2)
+
+```json
+{
+  "v": 3,
+  "profile":   { "housing": "", "showHouse": false },
+  "modules":   ["power", "water", "heating", "rent", "nk"],
+  "contracts": [ { "id": "c1", "target": "power", "provider": "", "tariff": "", "start": "2025-04-01",
+                   "end": "2027-03-31", "noticeDays": 42, "autoRenew": true, "remindDays": [28, 7], "note": "" } ],
+  "mortgage":  { "lender": "", "principal": 0, "balance": 0, "balanceDate": "", "rate": 0, "monthly": 0,
+                 "payDay": 0, "start": "", "fixedUntil": "", "end": "" }
+}
+```
+
+- **`profile.housing`**: `""` not chosen yet, `"rent"`, `"own"` (no payments) or `"mortgage"`.
+  **`showHouse`**: draw the house on the summary screen (off by default).
+- **`modules`**: ids of the modules switched on: `power`, `water`, `heating` (every heating source), `rent`, `nk`.
+  Absent = the person has not chosen yet, which shows onboarding. A module that is switched off is hidden;
+  its data stays. Where a person has chosen only oil, `modules` is `["heating"]`.
+- **`contracts`**: `target` is a module id or `"mortgage"` (end of the fixed interest period). The reminder
+  deadline is `end` minus `noticeDays`; reminders go out `remindDays` days before it.
+- **`mortgage`**: every figure is typed in by the person; nothing is calculated in the first version.
+  A full calculator (repayment plan, special repayments) can be added later without changing these fields.
+
+## Migration when the format is switched on
+
+Existing accounts must see the same screens as before:
+- `modules` is derived from data: a module counts when it holds data (readings or a tariff for power and water,
+  oil entries or any heating source for heating, payments or a monthly amount for rent and Nebenkosten).
+  Nothing in use yet (new account) leaves `modules` absent.
+- `profile.housing` becomes `"rent"` when there are rent payments or a monthly rent; otherwise it stays `""`.
+- `contracts` starts empty; `mortgage` stays absent.
+
+The rules are the same in `mobile/shared/.../model/HeatingMigration.kt` (`derivedModules`, `toWire`) and
+`public/index.html` (`derivedModules`, `migrateProfile`), with the same test vectors in
+`ProfileModulesTest.kt` and `tools/test_web_migration.mjs`.
+
+## Wire formats
+
+- Version 2: exactly what the web app wrote before; none of `heating`, `profile`, `modules`, `contracts`,
+  `mortgage`.
+- Version 3: `oil` stays and `heating` mirrors it (see `docs/heating-plan.md`), plus the keys above.
+- Lists are merged by the offline merge (`StateMerge.kt` / `mergeState`) like the other lists: items added on
+  either side are kept, removed items stay removed.
+
+## Not in this slice
+
+Households (shared access), the offline operation log and `POST /api/sync`, push tokens and server-side
+reminders, the module screens themselves (onboarding, settings, contracts, mortgage). The client-side merge
+already protects offline records, so `/api/sync` waits until shared households need it.
