@@ -74,12 +74,17 @@ data class SummaryCalc(
 //   avg.total=SERIES.reduce((s,[c])=>s+avg[c],0);
 //   return {months, full, avg, span};
 // }
-fun summaryCalc(s: HomeState, nowK: Int): SummaryCalc {
+/**
+ * [on] says whether a module (power, water, heating, rent, nk) is switched on; items of switched-off
+ * modules are left out of months, averages and totals. Their data is untouched.
+ */
+fun summaryCalc(s: HomeState, nowK: Int, on: (String) -> Boolean = { true }): SummaryCalc {
     val m = LinkedHashMap<Int, MutableMap<Cat, Double>>()
     val part = mutableMapOf<Cat, MutableSet<Int>>()
 
     fun add(k: Int, cat: Cat, v: Double?, partial: Boolean = false) {
         if (v == null || v == 0.0) return
+        if (!on(if (cat == Cat.oil) "heating" else cat.name)) return
         val o = m.getOrPut(k) { mutableMapOf() }
         o[cat] = (o[cat] ?: 0.0) + v
         if (partial) part.getOrPut(cat) { mutableSetOf() }.add(k)
