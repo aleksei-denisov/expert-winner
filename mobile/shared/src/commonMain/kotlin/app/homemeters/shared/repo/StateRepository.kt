@@ -22,6 +22,11 @@ private const val KEY_TOKEN = "home_token"
 private const val KEY_STATE = "home_state"
 private const val KEY_REV = "home_rev"
 private const val KEY_PENDING = "home_pending"
+private const val KEY_LOCAL_MODE = "home_local_mode"
+private const val KEY_LOCAL = "home_local"
+
+/** Pending records that come from the account-free mode, not from an earlier server copy (see [adoptLocalData]). */
+private const val ADOPT_REV = -1
 
 /**
  * Mirrors the web app's sync behavior (source of truth: public/index.html `push/load`):
@@ -60,6 +65,43 @@ class StateRepository(
     fun isLoggedIn(): Boolean = token != null
 
     /**
+     * Account-free mode: the data lives only on this phone until the user signs up or logs in.
+     * Records are kept in storage ([KEY_LOCAL]); nothing is sent anywhere.
+     */
+    fun isLocalMode(): Boolean = token == null && storage.getBoolean(KEY_LOCAL_MODE, false)
+
+    fun enterLocalMode() {
+        storage.putBoolean(KEY_LOCAL_MODE, true)
+        state = storage.getStringOrNull(KEY_LOCAL)?.let { runCatching { decodeState(it) }.getOrNull() } ?: HomeState()
+        rev = 0
+        loaded = true
+    }
+
+    /** Leaves the account-free mode towards the login screen. The records stay until they are adopted by an account. */
+    fun leaveLocalMode() {
+        storage.remove(KEY_LOCAL_MODE)
+        state = HomeState()
+        loaded = false
+    }
+
+    private fun saveLocal() {
+        storage.putString(KEY_LOCAL, HomeJson.encodeToString(HomeState.serializer(), state))
+    }
+
+    /**
+     * Called right after a successful login or registration: records entered without an account are queued
+     * as pending, so [load] uploads them (new account) or merges them into the account's data (existing one).
+     */
+    private fun adoptLocalData() {
+        val text = storage.getStringOrNull(KEY_LOCAL)
+        storage.remove(KEY_LOCAL)
+        storage.remove(KEY_LOCAL_MODE)
+        if (text == null) return
+        val local = runCatching { decodeState(text) }.getOrNull() ?: return
+        writePending(ADOPT_REV, local)
+    }
+
+    /**
      * Demo mode: the state lives only in memory. Nothing is sent to the server
      * and nothing is written to storage.
      */
@@ -82,6 +124,7 @@ class StateRepository(
         if (result is AuthResult.Ok) {
             token = result.token
             loaded = false
+            adoptLocalData()
         }
         return result
     }
@@ -91,6 +134,7 @@ class StateRepository(
         if (result is AuthResult.Ok) {
             token = result.token
             loaded = false
+            adoptLocalData()
         }
         return result
     }
@@ -108,7 +152,7 @@ class StateRepository(
 
     sealed interface LoadResult {
         /** Fresh data from the server. */
-        data class Fresh(val state: HomeState, val rev: Int) : LoadResult
+        data class Fresh(val state: HomeState, val rev: Int, val adopted: Boolean = false) : LoadResult
 
         /** Nothing on the server yet; state holds the defaults. */
         data class Empty(val state: HomeState, val message: String) : LoadResult
@@ -120,6 +164,10 @@ class StateRepository(
     }
 
     suspend fun load(): LoadResult {
+        if (isLocalMode()) {
+            enterLocalMode()
+            return LoadResult.Fresh(state, 0)
+        }
         val pending = pendingOrNull()
         // the last synced copy, read before the fresh state overwrites it: the base of the merge
         val base = cachedOrNull()
@@ -149,13 +197,7 @@ class StateRepository(
                             LoadResult.Fresh(state, rev)
                         } else {
                             keepPending()
-                            when (val p = push()) {
-                                is PushResult.Saved -> LoadResult.Fresh(state, rev)
-                                is PushResult.ConflictStale -> LoadResult.Error(PENDING_STALE_MSG)
-                                is PushResult.Offline -> LoadResult.Offline(OFFLINE_MSG)
-                                is PushResult.Unauthorized -> LoadResult.Unauthorized
-                                is PushResult.Error -> LoadResult.Error("Не удалось отправить записи, сделанные без связи.")
-                            }
+                            pushPending(adopted = pending.first == ADOPT_REV)
                         }
                     }
                 } else {
@@ -164,12 +206,18 @@ class StateRepository(
             }
             StateResult.Empty -> {
                 rev = 0
-                state = if (pending != null && pending.first == 0) pending.second else HomeState()
                 loaded = true
-                LoadResult.Empty(
-                    state,
-                    "На сервере пока пусто. Внесите первое показание — при сохранении всё запишется.",
-                )
+                if (pending != null && pending.first == ADOPT_REV) {
+                    // a new account: what was entered without an account goes up as it is
+                    state = pending.second
+                    pushPending(adopted = true)
+                } else {
+                    state = if (pending != null && pending.first == 0) pending.second else HomeState()
+                    LoadResult.Empty(
+                        state,
+                        "На сервере пока пусто. Внесите первое показание — при сохранении всё запишется.",
+                    )
+                }
             }
             StateResult.Unauthorized -> LoadResult.Unauthorized
             is StateResult.Error -> {
@@ -182,6 +230,14 @@ class StateRepository(
                 LoadResult.Offline("Не удалось загрузить данные. Проверьте интернет и повторите попытку.")
             }
         }
+    }
+
+    private suspend fun pushPending(adopted: Boolean = false): LoadResult = when (push()) {
+        is PushResult.Saved -> LoadResult.Fresh(state, rev, adopted)
+        is PushResult.ConflictStale -> LoadResult.Error(PENDING_STALE_MSG)
+        is PushResult.Offline -> LoadResult.Offline(OFFLINE_MSG)
+        is PushResult.Unauthorized -> LoadResult.Unauthorized
+        is PushResult.Error -> LoadResult.Error("Не удалось отправить записи, сделанные без связи.")
     }
 
     sealed interface CommitResult {
@@ -198,6 +254,11 @@ class StateRepository(
      * On network error: keep the modified state locally as pending.
      */
     suspend fun commit(message: String, mutate: (HomeState) -> HomeState): CommitResult {
+        if (isLocalMode()) {
+            state = mutate(state)
+            saveLocal()
+            return CommitResult.Saved(0, "$message Сохранено на телефоне.")
+        }
         state = mutate(state)
         return when (val p = push(mutate)) {
             is PushResult.Saved -> CommitResult.Saved(p.rev, "$message Сохранено.")
@@ -320,12 +381,14 @@ class StateRepository(
         storage.putInt(KEY_REV, rev)
     }
 
-    private fun keepPending() {
+    private fun keepPending() = writePending(rev, state)
+
+    private fun writePending(atRev: Int, value: HomeState) {
         storage.putString(
             KEY_PENDING,
             buildJsonObject {
-                put("rev", rev)
-                put("data", HomeJson.encodeToString(HomeState.serializer(), state))
+                put("rev", atRev)
+                put("data", HomeJson.encodeToString(HomeState.serializer(), value))
             }.toString(),
         )
     }

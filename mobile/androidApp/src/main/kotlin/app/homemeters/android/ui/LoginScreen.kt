@@ -165,6 +165,22 @@ fun LoginScreen(model: AppModel, dark: Boolean) {
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
             )
+            Box(Modifier.height(12.dp))
+            GhostButton(
+                text = "Продолжить без аккаунта",
+                dark = dark,
+                onClick = { model.enterLocal() },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Box(Modifier.height(6.dp))
+            Text(
+                "Данные хранятся на этом телефоне. Когда создадите аккаунт или войдёте, они перенесутся на сервер.",
+                color = mute,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
             Box(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 TextButton(onClick = { regMode = !regMode; error = null }) {

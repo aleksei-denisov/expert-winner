@@ -36,7 +36,10 @@ class AppModel(
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
 ) {
-    var loggedIn by mutableStateOf(repo.isLoggedIn())
+    /** True while the app is used without an account: data stays on this phone (see [enterLocal]). */
+    var localMode by mutableStateOf(repo.isLocalMode())
+        private set
+    var loggedIn by mutableStateOf(repo.isLoggedIn() || repo.isLocalMode())
         private set
     var section by mutableStateOf(app.homemeters.android.ui.Section.SUM)
     var status by mutableStateOf(Status())
@@ -79,6 +82,17 @@ class AppModel(
         loading = false
         section = app.homemeters.android.ui.Section.SUM
         setStatus("Демо-аккаунт: изменения действуют только до выхода из демо.", "")
+    }
+
+    /** Starts without an account. Records are kept on this phone and move to the account on sign-up or login. */
+    fun enterLocal() {
+        repo.enterLocalMode()
+        localMode = true
+        loggedIn = true
+        loading = false
+        section = app.homemeters.android.ui.Section.SUM
+        setStatus(LOCAL_MSG, "")
+        dataVersion++
     }
 
     private fun exitDemo() {
@@ -213,8 +227,9 @@ class AppModel(
 
     fun refresh() {
         if (demo) return
-        if (!repo.isLoggedIn()) {
+        if (!repo.isLoggedIn() && !repo.isLocalMode()) {
             loggedIn = false
+            localMode = false
             loading = false
             return
         }
@@ -228,7 +243,11 @@ class AppModel(
                 is LoadResult.Error -> setStatus(r.message, "err")
                 is LoadResult.Offline -> setStatus(r.message, "err")
                 is LoadResult.Empty -> setStatus(r.message, "")
-                is LoadResult.Fresh -> clearStatus()
+                is LoadResult.Fresh -> when {
+                    r.adopted -> setStatus("Данные, внесённые без аккаунта, перенесены в аккаунт.", "ok")
+                    localMode -> setStatus(LOCAL_MSG, "")
+                    else -> clearStatus()
+                }
             }
             // Existing oil users are not asked: an account with oil data already heats with oil.
             if (!demo && heatingTypes == null && repo.state.oil.entries.isNotEmpty()) {
@@ -243,6 +262,7 @@ class AppModel(
         scope.launch {
             when (val r = repo.login(login, password)) {
                 is app.homemeters.shared.net.AuthResult.Ok -> {
+                    localMode = false
                     loggedIn = true
                     onDone(null)
                     refresh()
@@ -256,6 +276,7 @@ class AppModel(
         scope.launch {
             when (val r = repo.register(login, password)) {
                 is app.homemeters.shared.net.AuthResult.Ok -> {
+                    localMode = false
                     loggedIn = true
                     onDone(null)
                     refresh()
@@ -269,6 +290,16 @@ class AppModel(
         scope.launch {
             if (demo) {
                 exitDemo()
+                return@launch
+            }
+            if (localMode) {
+                // «Создать аккаунт или войти»: the records stay on the phone until an account takes them
+                repo.leaveLocalMode()
+                localMode = false
+                loggedIn = false
+                showSettings = false
+                section = app.homemeters.android.ui.Section.SUM
+                clearStatus()
                 return@launch
             }
             repo.logout()
@@ -567,6 +598,7 @@ class AppModel(
 }
 
 private const val PREF_THEME = "theme_mode"
+private const val LOCAL_MSG = "Без аккаунта: данные хранятся только на этом телефоне. Создайте аккаунт в Настройках — всё перенесётся на сервер."
 private const val PREF_HEATING = "heating_types"
 private const val NOT_SAVED_MSG =
     "Сохранение пока не включено: записи нового источника появятся вместе с обновлённой веб-версией."
