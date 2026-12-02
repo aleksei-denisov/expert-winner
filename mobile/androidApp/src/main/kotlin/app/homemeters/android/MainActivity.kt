@@ -36,6 +36,7 @@ import app.homemeters.android.ui.MeterScreen
 import app.homemeters.android.ui.OilScreen
 import app.homemeters.android.ui.PaymentsScreen
 import app.homemeters.android.ui.SettingsButton
+import app.homemeters.android.ui.SetupScreen
 import app.homemeters.android.ui.SettingsScreen
 import app.homemeters.android.ui.Section
 import app.homemeters.android.ui.StatusBar
@@ -79,7 +80,10 @@ fun HomeMetersApp(model: AppModel) {
     val loggedIn = model.loggedIn
     val section = model.section
     // First run: ask what heats the home. Not while loading, so existing oil users are not asked.
-    val needsOnboarding = loggedIn && !model.demo && !model.loading && model.heatingTypes == null
+    // The module/housing setup (format v3 only) comes first; the heating question follows only if heating is on.
+    val needsSetup = loggedIn && !model.demo && !model.loading && (model.needsSetup || model.showSetup)
+    val needsOnboarding = loggedIn && !model.demo && !model.loading && !needsSetup &&
+        model.heatingTypes == null && model.moduleOn("heating")
 
     // Status-bar icons must contrast with the colour behind them: the section hero
     // (or the concrete login page). Navigation icons sit on the black bottom bar.
@@ -101,6 +105,10 @@ fun HomeMetersApp(model: AppModel) {
         if (!loggedIn) {
             Box(Modifier.fillMaxSize()) {
                 LoginScreen(model, dark)
+            }
+        } else if (needsSetup) {
+            Box(Modifier.fillMaxSize()) {
+                SetupScreen(model, dark)
             }
         } else if (needsOnboarding) {
             Box(Modifier.fillMaxSize()) {

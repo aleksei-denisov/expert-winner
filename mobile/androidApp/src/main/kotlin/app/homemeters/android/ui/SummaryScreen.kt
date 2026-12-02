@@ -56,7 +56,7 @@ private val PLACEHOLDER_SHARE = mapOf(
 fun SummaryScreen(model: AppModel, dark: Boolean) {
     val s = model.stateNow
     val nowK = Dates.nowK()
-    val calc = summaryCalc(s, nowK)
+    val calc = summaryCalc(s, nowK) { model.moduleOn(it) }
     val palette = sectionPalette(Section.SUM, dark)
     val ink = palette.on
     val empty = calc.months.isEmpty() || calc.avgTotal <= 0

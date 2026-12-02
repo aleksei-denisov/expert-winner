@@ -43,7 +43,15 @@ fun BottomNav(model: AppModel, dark: Boolean) {
         NavItem(Section.WATER, "Вода", C.water),
         NavItem(Section.OIL, "Отопление", C.oil),
         NavItem(Section.RENT, "Платежи", C.rent),
-    )
+    ).filter { // modules switched off in «Что отслеживать» leave the bar; their data stays
+        when (it.section) {
+            Section.POWER -> model.moduleOn("power")
+            Section.WATER -> model.moduleOn("water")
+            Section.OIL -> model.moduleOn("heating")
+            Section.RENT -> model.moduleOn("rent") || model.moduleOn("nk")
+            else -> true
+        }
+    }
     val active = if (model.section == Section.NK) Section.RENT else model.section
     Row(
         Modifier
