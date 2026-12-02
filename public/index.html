@@ -289,6 +289,28 @@ function syncHeating(S){
   if (o) Object.assign(o, {tankL:S.oil.tankL, heightCm:S.oil.heightCm, nk:!!S.oil.nk, entries:S.oil.entries});
 }
 
+// Which modules an existing account already uses (a module counts when it holds data), so that
+// switching the v3 format on changes nothing on the screens. null = nothing in use yet (new account).
+// Same rules as derivedModules() in mobile/shared/.../model/HeatingMigration.kt.
+function derivedModules(S){
+  const used = [];
+  const m = S.meters || {};
+  if (((m.power||{}).readings||[]).length || (m.power||{}).price > 0) used.push('power');
+  if (((m.water||{}).readings||[]).length || (m.water||{}).price > 0) used.push('water');
+  if ((((S.oil||{}).entries)||[]).length || (S.oil||{}).nk || (((S.heating||{}).sources)||[]).length) used.push('heating');
+  if (((S.rent||{}).payments||[]).length || (S.rent||{}).monthly > 0) used.push('rent');
+  if (((S.nk||{}).payments||[]).length || (S.nk||{}).monthly > 0) used.push('nk');
+  return used.length ? used : null;
+}
+// v3 also carries profile {housing, showHouse}, modules (ids switched on), contracts, mortgage (docs/data-model.md).
+function migrateProfile(S, enabled){
+  if (!enabled) return;
+  S.profile = S.profile || {housing:'', showHouse:false};
+  if (!S.profile.housing && (((S.rent||{}).payments||[]).length || (S.rent||{}).monthly > 0)) S.profile.housing = 'rent';
+  if (!Array.isArray(S.modules)) { const d = derivedModules(S); if (d) S.modules = d; else delete S.modules; }
+  S.contracts = S.contracts || [];
+}
+
 function norm(){
   S.meters = S.meters || {};
   S.meters.power = S.meters.power || {name:'Электричество',unit:'кВт·ч',price:0,priceUnit:'ct',base:0,norm:0,abs:0,nk:false,readings:[]};
@@ -297,6 +319,7 @@ function norm(){
   S.nk = S.nk || {monthly:0,payments:[]};
   S.rent = S.rent || {monthly:0,payments:[]};
   migrateHeating(S, HEATING_V3);
+  migrateProfile(S, HEATING_V3);
 }
 
 /* ---------- calculations (unchanged logic) ---------- */

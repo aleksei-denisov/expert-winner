@@ -26,6 +26,64 @@ data class HomeState(
     val rent: PaymentAccount = PaymentAccount(),
     /** State version 3: all heating sources. Phase 1 mirrors `oil` here; see HeatingMigration.kt. */
     val heating: Heating = Heating(),
+    /** State version 3: how the person lives and what they track (docs/data-model.md). */
+    val profile: Profile = Profile(),
+    /** State version 3: ids of the modules switched on (see [MODULE_IDS]); null = not chosen yet. */
+    val modules: List<String>? = null,
+    /** State version 3: supplier contracts and their end dates. */
+    val contracts: List<Contract> = emptyList(),
+    /** State version 3: mortgage figures entered by the person (only when housing is `mortgage`). */
+    val mortgage: Mortgage? = null,
+)
+
+/** Modules the person can switch on. `heating` covers every heating source (oil, gas, pellets, ...). */
+val MODULE_IDS = listOf("power", "water", "heating", "rent", "nk")
+
+/**
+ * [housing]: "" = not chosen yet, "rent", "own" (no payments) or "mortgage".
+ * [showHouse]: draw the house on the summary screen (off by default).
+ */
+@Serializable
+data class Profile(
+    val housing: String = "",
+    val showHouse: Boolean = false,
+)
+
+/**
+ * A supplier contract. [target] is a module id ("power", "water", "heating"...) or "mortgage" for the end of
+ * the fixed interest period. Dates are ISO (`2027-03-31`). [noticeDays]: cancellation period before [end].
+ * [remindDays]: how many days before the deadline to remind (the deadline is [end] minus [noticeDays]).
+ */
+@Serializable
+data class Contract(
+    val id: String,
+    val target: String,
+    val provider: String = "",
+    val tariff: String = "",
+    val start: String = "",
+    val end: String = "",
+    val noticeDays: Int = 0,
+    val autoRenew: Boolean = false,
+    val remindDays: List<Int> = listOf(28, 7),
+    val note: String = "",
+)
+
+/** Everything the person types in; nothing is calculated (docs/data-model.md). */
+@Serializable
+data class Mortgage(
+    val lender: String = "",
+    val principal: Double = 0.0,
+    val balance: Double = 0.0,
+    val balanceDate: String = "",
+    /** Interest rate, percent per year. */
+    val rate: Double = 0.0,
+    val monthly: Double = 0.0,
+    val payDay: Int = 0,
+    val start: String = "",
+    /** End of the fixed interest period (Zinsbindung). */
+    val fixedUntil: String = "",
+    /** Expected date of the last payment. */
+    val end: String = "",
 )
 
 @Serializable
