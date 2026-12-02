@@ -22,7 +22,8 @@ one per feature. Fields added after the release will need their own version.
 }
 ```
 
-- **`profile.housing`**: `""` not chosen yet, `"rent"`, `"own"` (no payments) or `"mortgage"`.
+- **`profile.housing`**: `""` not chosen yet, `"none"` the person does not track housing expenses (meters only),
+  `"rent"`, `"own"` (no payments) or `"mortgage"`.
   **`showHouse`**: draw the house on the summary screen (off by default).
 - **`modules`**: ids of the modules switched on: `power`, `water`, `heating` (every heating source), `rent`, `nk`.
   Absent = the person has not chosen yet, which shows onboarding. A module that is switched off is hidden;

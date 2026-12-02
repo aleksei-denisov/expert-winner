@@ -746,7 +746,7 @@ const MOD_INFO=[
 ];
 const HOUSING_INFO=[
   ['rent','Снимаю жильё','Аренда и Nebenkosten арендодателю.'],
-  ['own','Своё жильё, без платежей','Только счётчики и расходы.'],
+  ['own','Своё жильё, без платежей','Дом полностью ваш: учитываются только счётчики и расходы.'],
   ['mortgage','Своё жильё, плачу ипотеку','Остаток и платежи по ипотеке (экран появится позже).'],
 ];
 const modOn=id=>!HEATING_V3||!Array.isArray(S.modules)||S.modules.includes(id);
@@ -755,39 +755,60 @@ const MOD_OF_TAB={power:'power',water:'water',oil:'heating',rent:'rent',nk:'nk'}
 const tabAllowed=t=>t==='sum'||t==='setup'||modOn(MOD_OF_TAB[t]);
 function setupView(){
   const first=needsSetup(), on=m=>first?true:S.modules.includes(m);
-  const housing=(S.profile&&S.profile.housing)||'';
+  const h=(S.profile&&S.profile.housing)||'';
+  const exp=h==='none'?'no':(h?'yes':'');
+  const opt=(type,name,v,l,d,checked,extra)=>`<label class="opt" ${extra||''}><input type="${type}" name="${name}" value="${v}" ${checked?'checked':''}><span><b>${l}</b><small class="mute">${d}</small></span></label>`;
   return `
-  <header class="hero"><div class="title"><h1>Что отслеживаем?</h1></div>
-    <p class="note">${first?'Выберите, что вам нужно, — остальное не будет мешать. ':''}Изменить выбор можно потом в разделе «Дом». Данные скрытых разделов не удаляются.</p></header>
+  <header class="hero"><div class="title"><h1>${first?'Добро пожаловать':'Что отслеживать'}</h1></div>
+    <p class="note">${first?'Отметьте, что вам нужно, — остальное не будет мешать. ':''}Это можно изменить позже в разделе «Дом». Данные скрытых разделов не удаляются.</p></header>
   <div class="wrap">
-    <form id="f_setup">
-      <section class="plate"><h2>Жильё</h2>
-        ${HOUSING_INFO.map(([v,l,d])=>`<label class="opt"><input type="radio" name="housing" value="${v}" ${housing===v?'checked':''}><span><b>${l}</b><small class="mute">${d}</small></span></label>`).join('')}
+    <form id="f_setup" novalidate>
+      <section class="plate"><h2>Вести учёт расходов на жильё?</h2>
+        ${opt('radio','exp','yes','Да','Аренда, ипотека или своё жильё — вместе с общей стоимостью дома.',exp==='yes')}
+        ${opt('radio','exp','no','Нет, только счётчики','Свет, вода или отопление — без расходов на жильё.',exp==='no')}
+      </section>
+      <section class="plate" id="sec_housing" style="display:none"><h2>Тип жилья</h2>
+        ${HOUSING_INFO.map(([v,l,d])=>opt('radio','housing',v,l,d,h===v)).join('')}
       </section>
       <section class="plate"><h2>Что отслеживать</h2>
-        ${MOD_INFO.map(([v,l,d])=>`<label class="opt"><input type="checkbox" name="mod" value="${v}" ${on(v)?'checked':''}><span><b>${l}</b><small class="mute">${d}</small></span></label>`).join('')}
-        <p class="ferr bad" id="setup-err" hidden></p>
+        ${MOD_INFO.map(([v,l,d])=>opt('checkbox','mod',v,l,d,on(v),`id="row_${v}"`)).join('')}
       </section>
+      <p class="ferr bad" id="setup-err" hidden></p>
       <p><button class="btn" id="setupSave">${first?'Готово':'Сохранить'}</button>${first?'':' <button type="button" class="link" id="setupCancel">Отмена</button>'}</p>
     </form>
   </div>`;
 }
 function setupBind(){
   const first=needsSetup();
-  if($('setupCancel')) $('setupCancel').onclick=()=>{location.hash='sum';};
-  if(first) document.querySelectorAll('input[name=housing]').forEach(r=>r.onchange=()=>{   // a first guess for rent and Nebenkosten
-    const rented=r.value==='rent';
-    for(const id of ['rent','nk']) document.querySelector(`input[name=mod][value=${id}]`).checked=rented;
+  const val=n=>{const r=document.querySelector(`input[name=${n}]:checked`);return r?r.value:'';};
+  const box=id=>document.querySelector(`input[name=mod][value=${id}]`);
+  // Аренда и Nebenkosten are offered only to people who rent (or, when editing, if they were already on).
+  const sync=()=>{
+    const exp=val('exp'), hs=val('housing');
+    $('sec_housing').style.display=exp==='yes'?'':'none';
+    const rent=(exp==='yes'&&hs==='rent')||(!first&&!exp);
+    for(const id of ['rent','nk']) $('row_'+id).style.display=rent?'':'none';
+    $('setup-err').hidden=true;
+  };
+  document.querySelectorAll('input[name=exp]').forEach(r=>r.onchange=sync);
+  document.querySelectorAll('input[name=housing]').forEach(r=>r.onchange=()=>{
+    for(const id of ['rent','nk']) box(id).checked=r.value==='rent';     // a first guess; can be changed
+    sync();
   });
+  sync();
+  if($('setupCancel')) $('setupCancel').onclick=()=>{location.hash='sum';};
   $('f_setup').onsubmit=e=>{
     e.preventDefault();
-    const mods=MOD_INFO.map(m=>m[0]).filter(id=>document.querySelector(`input[name=mod][value=${id}]`).checked);
-    const h=document.querySelector('input[name=housing]:checked');
-    const err=$('setup-err');
-    if(!mods.length){err.textContent='Выберите хотя бы один раздел.';err.hidden=false;return;}
+    const exp=val('exp'), hs=val('housing'), err=$('setup-err');
+    const fail=t=>{err.textContent=t;err.hidden=false;};
+    if(first&&!exp) return fail('Ответьте, нужно ли вести расходы на жильё.');
+    if(exp==='yes'&&!hs) return fail('Выберите тип жилья.');
+    const mods=MOD_INFO.map(m=>m[0]).filter(id=>$('row_'+id).style.display!=='none'&&box(id).checked);
+    if(!mods.length) return fail('Выберите хотя бы один раздел.');
+    const housing=exp==='no'?'none':exp==='yes'?hs:'';
     tab='sum'; location.hash='sum';
     commit(first?'Готово. Всё настроено.':'Настройки сохранены.',()=>{
-      S.modules=mods; S.profile=S.profile||{housing:'',showHouse:false}; S.profile.housing=h?h.value:'';
+      S.modules=mods; S.profile=S.profile||{housing:'',showHouse:false}; S.profile.housing=housing;
     });
   };
 }
