@@ -234,11 +234,11 @@ body[data-w="district"]{--c:#C2185B;--on:#fff;--tint:#F9E6EE;--dbar:#C2185B}
 body[data-w="allocators"]{--c:#F08A7E;--on:#2A0F0C;--tint:#FCEBE8;--dbar:#D2574A}
 body[data-w="other"]{--c:#8A8F98;--on:#111;--tint:#ECEDEE;--dbar:#5E646D}
 @media (prefers-color-scheme:dark){
-  body[data-w="gas"]{--c:#1B2F3F;--on:#F2F2F2;--dbar:#7EC8F0}body[data-w="pellets"]{--c:#35291A;--on:#F2F2F2;--dbar:#D9B27C}
-  body[data-w="heatpump"]{--c:#2A2554;--on:#F2F2F2;--dbar:#A79BF0}body[data-w="district"]{--c:#3A1424;--on:#F2F2F2;--dbar:#F07AA8}
-  body[data-w="allocators"]{--c:#3A1B18;--on:#F2F2F2;--dbar:#F08A7E}body[data-w="other"]{--c:#23282C;--on:#F2F2F2;--dbar:#A8B2BA}}
+  body[data-w="gas"]{--tint:#0E0F10;--c:#1B2F3F;--on:#F2F2F2;--dbar:#7EC8F0}body[data-w="pellets"]{--tint:#0E0F10;--c:#35291A;--on:#F2F2F2;--dbar:#D9B27C}
+  body[data-w="heatpump"]{--tint:#0E0F10;--c:#2A2554;--on:#F2F2F2;--dbar:#A79BF0}body[data-w="district"]{--tint:#0E0F10;--c:#3A1424;--on:#F2F2F2;--dbar:#F07AA8}
+  body[data-w="allocators"]{--tint:#0E0F10;--c:#3A1B18;--on:#F2F2F2;--dbar:#F08A7E}body[data-w="other"]{--tint:#0E0F10;--c:#23282C;--on:#F2F2F2;--dbar:#A8B2BA}}
 .sub-heat{padding:0 0 6px 38px}.sub-heat .opt{padding:9px 6px}
-.demo-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:var(--tint,#eee);color:var(--plate-ink,#111);border:2px dashed currentColor;border-radius:14px;padding:10px 60px 10px 14px;margin:0 0 16px;font-size:.92em}
+.demo-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:transparent;color:var(--ink);border:2px dashed currentColor;border-radius:14px;padding:10px 60px 10px 14px;margin:0 0 16px;font-size:.92em}
 .demo-bar .btn{min-height:40px;padding:0 16px}
 .heat-switch{max-width:100%;overflow-x:auto}.odo{perspective:300px}.odo span{transform-origin:50% 0}.odo span.flip{animation:flap .16s cubic-bezier(.55,0,1,.45)}
 @keyframes flap{from{transform:rotateX(-80deg);filter:brightness(.6)}to{transform:none;filter:none}}
