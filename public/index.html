@@ -221,6 +221,11 @@ details[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}
 /* a missing answer: the block it belongs to is outlined for a moment (inside its edge, so the fold does not clip it) */
 @keyframes attn{0%,45%{outline-color:var(--bad)}100%{outline-color:transparent}}
 .attn{outline:3px solid transparent;outline-offset:-3px;animation:attn 1.1s var(--out)}
+a.btn{text-decoration:none}
+.gear{position:absolute;top:14px;right:14px;z-index:5;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--ink,#000)}
+.gear svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.gear:hover{background:rgba(0,0,0,.08)}
+.cfg{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 12px}.cfg dt{font-weight:600}.cfg dd{margin:0}
 @keyframes ferr-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 #setup-err:not([hidden]){animation:ferr-in .2s var(--out)}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#151617;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));display:flex;justify-content:center}
@@ -298,7 +303,8 @@ const IC = {
   nk:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
   x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   out:'<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
-  check:'<path d="M20 6 9 17l-5-5"/>'
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  sliders:'<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>'
 };
 const icon = (k,label) => `<svg class="i" viewBox="0 0 24 24" ${label?`role="img" aria-label="${label}"`:'aria-hidden="true"'}>${IC[k]}</svg>`;
 
@@ -694,10 +700,15 @@ function summaryCalc(){
   return {months, full, avg, span};
 }
 function basis(k,n){ if(!n) return ''; const w=n+' '+plural(n,'месяц','месяца','месяцев'); return k==='oil'&&n<12?'по '+w+', отопление':'по '+w; }
+const FIRST_STEP=[['power','Света','внесите показание счётчика'],['water','Воды','внесите показание счётчика'],['heating','Масла','внесите заправку или уровень в баке'],['rent','Платежей','внесите первый платёж'],['nk','Платежей','внесите первый платёж']];
+function emptyHint(){
+  const f=FIRST_STEP.find(([id])=>modOn(id));
+  return f?`Дом пока пустой. Начните с «${f[1]}» — ${f[2]}.`:'Дом пока пустой.';
+}
 let houseAnimated=false;
 function summaryView(){
   const c=summaryCalc();
-  if(!c.months.length) return `<header class="hero"><div class="title"><h1>Дом</h1></div><p class="empty-hint">Дом пока пустой. Начните со «Света» — внесите показание счётчика.</p></header>
+  if(!c.months.length) return `<header class="hero"><div class="title"><h1>Дом</h1></div><p class="empty-hint">${emptyHint()}</p></header>
   <div class="wrap">${accountBlock()}</div>`;
   const y=today().slice(0,4), yearSum=c.months.filter(o=>String(Math.floor(o.key/12))===y).reduce((s,o)=>s+o.total,0);
   const cur=c.months.find(o=>o.key===nowK())||{total:0};
@@ -790,7 +801,7 @@ const HOUSING_INFO=[
 const modOn=id=>!HEATING_V3||!Array.isArray(S.modules)||S.modules.includes(id);
 const needsSetup=()=>HEATING_V3&&!Array.isArray(S.modules);
 const MOD_OF_TAB={power:'power',water:'water',oil:'heating',rent:'rent',nk:'nk'};
-const tabAllowed=t=>t==='sum'||t==='setup'||modOn(MOD_OF_TAB[t]);
+const tabAllowed=t=>t==='sum'||t==='setup'||t==='settings'||modOn(MOD_OF_TAB[t]);
 function setupView(){
   const first=needsSetup(), on=m=>first?true:S.modules.includes(m);
   const h=(S.profile&&S.profile.housing)||'';
@@ -840,7 +851,7 @@ function setupBind(){
     for(const id of ['rent','nk']) box(id).checked=r.value==='rent';     // a first guess; can be changed
     sync();
   });
-  if($('setupCancel')) $('setupCancel').onclick=()=>{location.hash='sum';};
+  if($('setupCancel')) $('setupCancel').onclick=()=>{location.hash='settings';};
   $('f_setup').onsubmit=e=>{
     e.preventDefault();
     const exp=val('exp'), hs=val('housing'), err=$('setup-err');
@@ -860,13 +871,30 @@ function setupBind(){
     });
   };
 }
+
+/* ---------- settings: re-open the configuration, account ---------- */
+function settingsView(){
+  const mods=MOD_INFO.filter(([id])=>modOn(id)).map(m=>m[1]);
+  const h=(S.profile&&S.profile.housing)||'';
+  const hl=h==='none'?'Без расходов на жильё':((HOUSING_INFO.find(x=>x[0]===h)||[])[1]||'');
+  const track=HEATING_V3?`<section class="plate"><h2>Что отслеживать</h2>
+      <dl class="cfg">${hl?`<dt>Жильё</dt><dd>${esc(hl)}</dd>`:''}<dt>Разделы</dt><dd>${esc(mods.join(', ')||'—')}</dd></dl>
+      <p class="note mute">Скрытые разделы уходят из меню и итогов, их данные не удаляются.</p>
+      <p><a class="btn" href="#setup" id="setupOpen">Изменить</a></p></section>`:'';
+  const acct=isLocal()
+    ? `<section class="plate"><h2>Аккаунт</h2><p class="note">Вы работаете без аккаунта: данные хранятся только в этом браузере. Если очистить данные сайта или сменить устройство, они пропадут. Создайте аккаунт — всё, что внесено, перенесётся на сервер.</p><p><button class="btn" id="logout">Создать аккаунт или войти</button></p></section>`
+    : `<section class="plate"><h2>Аккаунт</h2><p><button class="btn" id="logout">Выйти</button></p></section>`;
+  return `<header class="hero"><div class="title"><h1>Настройки</h1></div><p class="note"><a class="link" href="#sum">← Назад к дому</a></p></header>
+  <div class="wrap">${track}${acct}</div>`;
+}
+function settingsBind(){ if($('logout')) $('logout').onclick=logout; }
 const NAV=[['sum','Дом','n-sum'],['power','Свет','n-power'],['water','Вода','n-water'],['oil','Масло','n-oil'],['rent','Платежи','n-pay']];
-const TABS=[['sum'],['power'],['water'],['oil'],['rent'],['nk'],['setup']];
+const TABS=[['sum'],['power'],['water'],['oil'],['rent'],['nk'],['setup'],['settings']];
 function render(){
   norm();
   if(needsSetup()) tab='setup';                       // a new account chooses what to track first
   if(!TABS.some(t=>t[0]===tab)||!tabAllowed(tab)) tab='sum';
-  document.body.dataset.w=tab==='setup'?'sum':tab;
+  document.body.dataset.w=tab==='setup'||tab==='settings'?'sum':tab;
   const navActive = tab==='nk'?'rent':tab;
   const navItems = tab==='setup'&&needsSetup() ? [] : NAV.filter(([id])=>id==='sum'||(id==='rent'?(modOn('rent')||modOn('nk')):modOn(MOD_OF_TAB[id])))
     .map(([id,l,cls])=>id==='rent'&&!modOn('rent')?['nk',l,cls]:[id,l,cls]);
@@ -875,10 +903,12 @@ function render(){
   try{ document.querySelector('meta[name=theme-color]').content = css('--c') || '#E3E5E6'; }catch(e){}
   if(chart){chart.destroy();chart=null;}
   if(tab==='setup'){$('view').innerHTML=setupView();setupBind();}
+  else if(tab==='settings'){$('view').innerHTML=settingsView();settingsBind();}
   else if(tab==='sum'){$('view').innerHTML=summaryView();summaryBind();}
   else if(tab==='rent'||tab==='nk'){$('view').innerHTML=payView(tab);payBind(tab);}
   else if(tab==='oil'){$('view').innerHTML=oilView();oilBind();}
   else {$('view').innerHTML=meterView(tab);meterBind(tab);}
+  if(!(tab==='setup'&&needsSetup())&&tab!=='settings') $('view').insertAdjacentHTML('afterbegin',`<a class="gear" href="#settings" aria-label="Настройки">${icon('sliders')}</a>`);
   if(lastFocus&&$(lastFocus)){const sec=$(lastFocus).closest('section');if(sec){sec.tabIndex=-1;sec.focus({preventScroll:true});}} lastFocus=null;
 }
 
@@ -907,8 +937,7 @@ function adoptLocal(){
   }catch(e){}
 }
 function accountBlock(){
-  const setup=HEATING_V3?`<p style="text-align:center;margin:20px 0 0"><a class="link" href="#setup">Что отслеживать</a></p>`:'';
-  return setup+(isLocal()
+  return (isLocal()
     ? `<p class="note">Вы работаете без аккаунта: данные хранятся только в этом браузере. Если очистить данные сайта или сменить устройство, они пропадут. Создайте аккаунт — всё, что внесено, перенесётся на сервер.</p><p style="text-align:center;margin:12px 0 0"><button class="link" id="logout">Создать аккаунт или войти</button></p>`
     : `<p style="text-align:center;margin:28px 0 0"><button class="link" id="logout">Выйти</button></p>`);
 }
