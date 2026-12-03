@@ -238,6 +238,7 @@ body[data-w="other"]{--c:#8A8F98;--on:#111;--tint:#ECEDEE;--dbar:#5E646D}
   body[data-w="heatpump"]{--tint:#0E0F10;--c:#2A2554;--on:#F2F2F2;--dbar:#A79BF0}body[data-w="district"]{--tint:#0E0F10;--c:#3A1424;--on:#F2F2F2;--dbar:#F07AA8}
   body[data-w="allocators"]{--tint:#0E0F10;--c:#3A1B18;--on:#F2F2F2;--dbar:#F08A7E}body[data-w="other"]{--tint:#0E0F10;--c:#23282C;--on:#F2F2F2;--dbar:#A8B2BA}}
 .sub-heat{padding:0 0 6px 38px}.sub-heat .opt{padding:9px 6px}
+.setlist{display:flex;flex-direction:column}.setlist>*{display:flex;flex-direction:column;gap:2px;padding:14px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 14%,transparent);color:inherit;text-decoration:none}.setlist>*:last-child{border-bottom:0}.setlist>div{opacity:.55}.setlist b{font-weight:600}
 .demo-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:transparent;color:var(--ink);border:2px dashed currentColor;border-radius:14px;padding:10px 60px 10px 14px;margin:0 0 16px;font-size:.92em}
 .demo-bar .btn{min-height:40px;padding:0 16px}
 .heat-switch{max-width:100%;overflow-x:auto}.heat-switch a{white-space:nowrap}.odo{perspective:300px}.odo span{transform-origin:50% 0}.odo span.flip{animation:flap .16s cubic-bezier(.55,0,1,.45)}
@@ -304,7 +305,8 @@ body[data-w="other"]{--c:#8A8F98;--on:#111;--tint:#ECEDEE;--dbar:#5E646D}
 <script>
 let S = JSON.parse(document.getElementById('state').textContent);
 let tab = 'sum', chart, REV = 0;
-try { if (location.hash) tab = location.hash.slice(1); } catch(e){}
+let settingsSub = '';   // section of the settings page: '', track, account, look
+try { if (location.hash) { const [t, sub] = location.hash.slice(1).split('/'); tab = t; settingsSub = sub || ''; } } catch(e){}
 const $ = id => document.getElementById(id);
 const DAY = 864e5;
 const MON = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
@@ -982,8 +984,7 @@ function emptyHint(){
 let houseAnimated=false;
 function summaryView(){
   const c=summaryCalc();
-  if(!c.months.length) return `<header class="hero"><div class="title"><h1>Дом</h1></div><p class="empty-hint">${emptyHint()}</p></header>
-  <div class="wrap">${accountBlock()}</div>`;
+  if(!c.months.length) return `<header class="hero"><div class="title"><h1>Дом</h1></div><p class="empty-hint">${emptyHint()}</p></header>`;
   const y=today().slice(0,4), yearSum=c.months.filter(o=>String(Math.floor(o.key/12))===y).reduce((s,o)=>s+o.total,0);
   const cur=c.months.find(o=>o.key===nowK())||{total:0};
   const ORDER=['oil','water','power','nk','rent'];               // top floor -> foundation
@@ -1011,7 +1012,6 @@ function summaryView(){
   <div class="wrap">
     <p class="note" style="margin-top:-12px">Свет, вода и масло — по расходу и цене. Аренда и Nebenkosten — по датам платежей.${via.length?` ${esc(via.join(', ')).replace(/^./,s=>s.toUpperCase())} ${via.length>1?'оплачиваются':'оплачивается'} через Nebenkosten и отдельно не считается.`:''}</p>
     <section class="plate"><h2>По месяцам, €</h2>${table(['Месяц','Итого, €','Из чего'],rows,'')}<p class="note mute">Звёздочка — текущий месяц: в нём только то, что уже внесено. Цвета полосы — как этажи дома; точные суммы — в подсказке графика.</p></section>
-    ${accountBlock()}
   </div>`;
 }
 function summaryBind(){
@@ -1087,8 +1087,8 @@ function setupView(){
   const opt=(type,name,v,l,d,checked,extra)=>`<label class="opt" ${extra||''}><input type="${type}" name="${name}" value="${v}" ${checked?'checked':''}><span><b>${l}</b><small class="mute">${d}</small></span></label>`;
   const fold=(id,open,inner)=>`<div class="fold" id="${id}" data-open="${open}" ${open?'':'inert aria-hidden="true"'}><div class="fold-in">${inner}</div></div>`;
   return `
-  <header class="hero"><div class="title"><h1>${first?'Добро пожаловать':'Что отслеживать'}</h1></div>
-    <p class="note">${first?'Отметьте, что вам нужно, — остальное не будет мешать. ':''}Это можно изменить позже в разделе «Дом». Данные скрытых разделов не удаляются.</p></header>
+  <header class="hero"><div class="title"><h1>${first?'Добро пожаловать':'Что считаем?'}</h1></div>
+    <p class="note">${first?'Отметьте, что вам нужно, — остальное не будет мешать. ':''}Это можно изменить позже в настройках. Данные скрытых разделов не удаляются.</p></header>
   <div class="wrap">
     <form id="f_setup" novalidate>
       <section class="plate" id="sec_exp"><h2>Вести учёт расходов на жильё?</h2>
@@ -1150,7 +1150,8 @@ function setupBind(){
     const htypes=HEAT_TYPES.map(t=>t[0]).filter(id=>document.querySelector(`input[name=htype][value=${id}]`).checked);
     if(mods.includes('heating')&&!htypes.length) return fail('Выберите хотя бы один тип отопления.',$('sub_heating'));
     const housing=exp==='no'?'none':exp==='yes'?hs:'';
-    tab='sum'; location.hash='sum';                    // render() moves on to the first tab that exists
+    const after=first?'sum':'settings';                // a new account goes to its first tab; settings stay in settings
+    tab=after; settingsSub=''; location.hash=after;    // render() moves on to the first tab that exists
     commit(first?'Готово. Всё настроено.':'Настройки сохранены.',()=>{
       S.modules=mods; S.profile=S.profile||{housing:'',showHouse:false}; S.profile.housing=housing;
       if(htypes.length) S.profile.heatTypes=htypes;
@@ -1159,21 +1160,32 @@ function setupBind(){
 }
 
 /* ---------- settings: re-open the configuration, account ---------- */
+const acctState=()=>DEMO?'демо-аккаунт':isLocal()?'без аккаунта':'вход выполнен';
 function settingsView(){
+  if(settingsSub==='account') return settingsAccountView();
+  if(settingsSub==='look') return `<header class="hero"><div class="title"><h1>Внешний вид</h1></div><p class="note"><a class="link" href="#settings">← Настройки</a></p></header>
+  <div class="wrap"><section class="plate"><h2>Тема</h2><p>Сейчас тема следует настройке устройства: светлая или тёмная, как у системы.</p><p class="note mute">Ручной выбор темы пока не сделан.</p></section></div>`;
   const mods=MOD_INFO.filter(([id])=>modOn(id)).map(([id,l])=>id==='heating'&&HEATING_V3?`${l} (${heatTypesOn().map(heatLabel).join(', ')})`:l);
-  const h=(S.profile&&S.profile.housing)||'';
-  const hl=h==='none'?'Без расходов на жильё':((HOUSING_INFO.find(x=>x[0]===h)||[])[1]||'');
-  const track=HEATING_V3?`<section class="plate"><h2>Что отслеживать</h2>
-      <dl class="cfg">${hl?`<dt>Жильё</dt><dd>${esc(hl)}</dd>`:''}<dt>Разделы</dt><dd>${esc(mods.join(', ')||'—')}</dd></dl>
-      <p class="note mute">Скрытые разделы уходят из меню и итогов, их данные не удаляются.</p>
-      <p><a class="btn" href="#setup" id="setupOpen">Изменить</a></p></section>`:'';
-  const acct=DEMO
-    ? `<section class="plate"><h2>Аккаунт</h2><p class="note">Демо-аккаунт: примерные данные. Ничего не отправляется на сервер и не сохраняется.</p><p><button class="btn" id="logout">Выйти из демо</button></p></section>`
-    : isLocal()
-    ? `<section class="plate"><h2>Аккаунт</h2><p class="note">Вы работаете без аккаунта: данные хранятся только в этом браузере. Если очистить данные сайта или сменить устройство, они пропадут. Создайте аккаунт — всё, что внесено, перенесётся на сервер.</p><p><button class="btn" id="logout">Создать аккаунт или войти</button></p></section>`
-    : `<section class="plate"><h2>Аккаунт</h2><p><button class="btn" id="logout">Выйти</button></p></section>`;
+  const rows=[
+    ['#settings/track','Что считаем?',mods.join(', ')||'ничего не выбрано'],
+    ['#settings/account','Аккаунт',acctState()],
+    ['#settings/look','Внешний вид','тема как в системе'],
+    [null,'Уведомления','скоро: сроки договоров и цена масла'],
+    [null,'Данные','скоро: копия данных и выгрузка'],
+  ].map(([href,t,sub])=>href
+    ?`<a href="${href}"><b>${t}</b><small class="mute">${esc(sub)}</small></a>`
+    :`<div aria-disabled="true"><b>${t}</b><small class="mute">${esc(sub)}</small></div>`).join('');
   return `<header class="hero"><div class="title"><h1>Настройки</h1></div><p class="note"><a class="link" href="#${firstTab()}">← Назад</a></p></header>
-  <div class="wrap">${track}${acct}</div>`;
+  <div class="wrap"><section class="plate"><nav class="setlist" aria-label="Разделы настроек">${rows}</nav></section></div>`;
+}
+function settingsAccountView(){
+  const body=DEMO
+    ? `<p class="note">Демо-аккаунт: примерные данные. Ничего не отправляется на сервер и не сохраняется.</p><p><button class="btn" id="logout">Выйти из демо</button></p>`
+    : isLocal()
+    ? `<p class="note">Вы работаете без аккаунта: данные хранятся только в этом браузере. Если очистить данные сайта или сменить устройство, они пропадут. Создайте аккаунт — всё, что внесено, перенесётся на сервер.</p><p><button class="btn" id="logout">Создать аккаунт или войти</button></p>`
+    : `<p class="note">Вы вошли в аккаунт. Данные хранятся на сервере и доступны с любого устройства.</p><p><button class="btn" id="logout">Выйти</button></p>`;
+  return `<header class="hero"><div class="title"><h1>Аккаунт</h1><span>${acctState()}</span></div><p class="note"><a class="link" href="#settings">← Настройки</a></p></header>
+  <div class="wrap"><section class="plate">${body}</section></div>`;
 }
 function settingsBind(){ if($('logout')) $('logout').onclick=logout; }
 const NAV=[['sum','Дом','n-sum'],['power','Свет','n-power'],['water','Вода','n-water'],['oil','Отопление','n-oil'],['rent','Платежи','n-pay']];
@@ -1181,7 +1193,7 @@ const TABS=[['sum'],['power'],['water'],['oil'],['rent'],['nk'],['setup'],['sett
 function render(){
   norm();
   if(needsSetup()) tab='setup';                       // a new account chooses what to track first
-  if(!TABS.some(t=>t[0]===tab)||!tabAllowed(tab)){ tab=firstTab(); try{ if(location.hash.slice(1)!==tab) history.replaceState(null,'','#'+tab); }catch(e){} }
+  if(!TABS.some(t=>t[0]===tab)||!tabAllowed(tab)){ tab=firstTab(); settingsSub=''; try{ if(location.hash.slice(1)!==tab) history.replaceState(null,'','#'+tab); }catch(e){} }
   document.body.dataset.w=tab==='setup'||tab==='settings'?'sum':(tab==='oil'?curHeat():tab);
   const navActive = tab==='nk'?'rent':tab;
   const navItems = tab==='setup'&&needsSetup() ? [] : NAV.filter(([id])=>id==='sum'?homeOn():(id==='rent'?(modOn('rent')||modOn('nk')):modOn(MOD_OF_TAB[id])))
@@ -1191,6 +1203,7 @@ function render(){
   try{ document.querySelector('meta[name=theme-color]').content = css('--c') || '#E3E5E6'; }catch(e){}
   if(chart){chart.destroy();chart=null;}
   if(tab==='setup'){$('view').innerHTML=setupView();setupBind();}
+  else if(tab==='settings'&&settingsSub==='track'){$('view').innerHTML=setupView();setupBind();}
   else if(tab==='settings'){$('view').innerHTML=settingsView();settingsBind();}
   else if(tab==='sum'){$('view').innerHTML=summaryView();summaryBind();}
   else if(tab==='rent'||tab==='nk'){$('view').innerHTML=payView(tab);payBind(tab);}
@@ -1434,10 +1447,10 @@ function showLogin(err){
     }catch(err){ showLogin('Нет связи с сервером. Проверьте интернет.'); }
   };
 }
-async function logout(){ if(DEMO){ exitDemo(); return; } if(isLocal()){ regMode=true; showLogin(); return; } clearPending(); try{await fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:authHeaders()});}catch(e){} setToken(null); showLogin('Вы вышли.'); }
+async function logout(){ if(DEMO){ exitDemo(); return; } if(isLocal()){ try{localStorage.removeItem(LOCAL_MODE);}catch(e){} regMode=true; showLogin(); return; }/* the records stay here and join the account on sign-in */ clearPending(); try{await fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:authHeaders()});}catch(e){} setToken(null); showLogin('Вы вышли.'); }
 window.addEventListener('online',()=>{ if(getPending()) retryPending(); });
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&getPending()) retryPending(); });
-window.addEventListener('hashchange',()=>{const h=location.hash.slice(1)||'sum';if(h!==tab){tab=h;setStatus('');render();window.scrollTo(0,0);}});
+window.addEventListener('hashchange',()=>{const [h,sub]=(location.hash.slice(1)||'sum').split('/');const sec=sub||'';if(h!==tab||sec!==settingsSub){tab=h;settingsSub=sec;setStatus('');render();window.scrollTo(0,0);}});
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{ if($('tabs').children.length) render(); });
 load();
 </script>
