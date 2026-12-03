@@ -238,6 +238,8 @@ body[data-w="other"]{--c:#8A8F98;--on:#111;--tint:#ECEDEE;--dbar:#5E646D}
   body[data-w="heatpump"]{--c:#2A2554;--on:#F2F2F2;--dbar:#A79BF0}body[data-w="district"]{--c:#3A1424;--on:#F2F2F2;--dbar:#F07AA8}
   body[data-w="allocators"]{--c:#3A1B18;--on:#F2F2F2;--dbar:#F08A7E}body[data-w="other"]{--c:#23282C;--on:#F2F2F2;--dbar:#A8B2BA}}
 .sub-heat{padding:0 0 6px 38px}.sub-heat .opt{padding:9px 6px}
+.demo-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:var(--tint,#eee);color:var(--plate-ink,#111);border:2px dashed currentColor;border-radius:14px;padding:10px 60px 10px 14px;margin:0 0 16px;font-size:.92em}
+.demo-bar .btn{min-height:40px;padding:0 16px}
 .heat-switch{max-width:100%;overflow-x:auto}.odo{perspective:300px}.odo span{transform-origin:50% 0}.odo span.flip{animation:flap .16s cubic-bezier(.55,0,1,.45)}
 @keyframes flap{from{transform:rotateX(-80deg);filter:brightness(.6)}to{transform:none;filter:none}}
 .odo b.sep{color:#fff;font:600 32px/1 var(--display);align-self:center;width:10px;text-align:center}
@@ -1165,7 +1167,9 @@ function settingsView(){
       <dl class="cfg">${hl?`<dt>Жильё</dt><dd>${esc(hl)}</dd>`:''}<dt>Разделы</dt><dd>${esc(mods.join(', ')||'—')}</dd></dl>
       <p class="note mute">Скрытые разделы уходят из меню и итогов, их данные не удаляются.</p>
       <p><a class="btn" href="#setup" id="setupOpen">Изменить</a></p></section>`:'';
-  const acct=isLocal()
+  const acct=DEMO
+    ? `<section class="plate"><h2>Аккаунт</h2><p class="note">Демо-аккаунт: примерные данные. Ничего не отправляется на сервер и не сохраняется.</p><p><button class="btn" id="logout">Выйти из демо</button></p></section>`
+    : isLocal()
     ? `<section class="plate"><h2>Аккаунт</h2><p class="note">Вы работаете без аккаунта: данные хранятся только в этом браузере. Если очистить данные сайта или сменить устройство, они пропадут. Создайте аккаунт — всё, что внесено, перенесётся на сервер.</p><p><button class="btn" id="logout">Создать аккаунт или войти</button></p></section>`
     : `<section class="plate"><h2>Аккаунт</h2><p><button class="btn" id="logout">Выйти</button></p></section>`;
   return `<header class="hero"><div class="title"><h1>Настройки</h1></div><p class="note"><a class="link" href="#${firstTab()}">← Назад</a></p></header>
@@ -1195,6 +1199,7 @@ function render(){
   else {$('view').innerHTML=meterView(tab);meterBind(tab);}
   flipDigits(tab+heatType);
   if(!(tab==='setup'&&needsSetup())&&tab!=='settings') $('view').insertAdjacentHTML('afterbegin',`<a class="gear" href="#settings" aria-label="Настройки">${icon('sliders')}</a>`);
+  if(DEMO){ $('view').insertAdjacentHTML('afterbegin',`<div class="demo-bar" role="status"><span>Демо-аккаунт: примерные данные, на сервер ничего не уходит.</span><button class="btn ghost" id="demoExit">Выйти из демо</button></div>`); $('demoExit').onclick=exitDemo; }
   if(lastFocus&&$(lastFocus)){const sec=$(lastFocus).closest('section');if(sec){sec.tabIndex=-1;sec.focus({preventScroll:true});}} lastFocus=null;
 }
 
@@ -1221,6 +1226,54 @@ function adoptLocal(){
     if(d) localStorage.setItem('home_pending',JSON.stringify({rev:-1,data:d,base:null,adopt:true}));
     localStorage.removeItem(LOCAL_DATA); localStorage.removeItem(LOCAL_MODE);
   }catch(e){}
+}
+/* ---------- demo account: sample household in memory only (as on Android, DemoData.kt) ----------
+   Nothing is sent to the server or saved on the device; leaving the demo or reloading the page drops it. */
+let DEMO=false;
+const isoAgo=n=>{const d=new Date();d.setDate(d.getDate()-n);return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
+const monthAgo=n=>{const d=new Date();d.setMonth(d.getMonth()-n,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;};
+const RNG=(n,f)=>Array.from({length:n},(_,i)=>f(i));
+function demoState(){
+  return {
+    meters:{
+      power:{name:'Электричество',unit:'кВт·ч',price:34.2,priceUnit:'ct',base:96,norm:2200,abs:45,nk:false,
+        readings:RNG(13,i=>[isoAgo(360-i*30),41200+i*215+(i%3)*12])},
+      water:{name:'Вода (холодная)',unit:'м³',price:4.1,priceUnit:'eur',base:36,norm:40,abs:18,nk:true,
+        readings:RNG(13,i=>[isoAgo(360-i*30),312.4+i*2.1+(i%2)*0.4])},
+    },
+    oil:{tankL:3000,heightCm:150,nk:false,entries:[
+      {d:isoAgo(300),l:1180,eur:1070},{d:isoAgo(295),cm:68},{d:isoAgo(260),cm:52},{d:isoAgo(170),l:1120,eur:1168},
+      {d:isoAgo(120),cm:84},{d:isoAgo(40),cm:66},{d:isoAgo(25),l:980,eur:1010},{d:isoAgo(3),cm:92}]},
+    rent:{monthly:780,since:monthAgo(11),payments:[{d:isoAgo(90),eur:120,note:'Nachzahlung Heizkosten'}]},
+    nk:{monthly:210,since:'',payments:[{d:isoAgo(60),eur:210,note:'Vorauszahlung'},{d:isoAgo(30),eur:210,note:'Vorauszahlung'}]},
+    heating:{sources:[
+      {id:'gas',type:'gas',engine:'meter',name:'Газ',unit:'м³',kwhPerUnit:10.5,price:0.11,priceUnit:'eur',base:120,abs:95,norm:1400,
+        readings:RNG(13,i=>[isoAgo(360-i*30),2140+i*74+(i%2)*9])},
+      {id:'district',type:'district',engine:'meter',name:'Центральное',unit:'кВт·ч',kwhPerUnit:1,price:0.105,priceUnit:'eur',abs:80,
+        readings:RNG(13,i=>[isoAgo(360-i*30),58210+i*490+(i%3)*15])},
+      {id:'heatpump',type:'heatpump',engine:'meter',name:'Тепловой насос',unit:'кВт·ч',kwhPerUnit:1,price:0.29,priceUnit:'eur',abs:110,
+        readings:RNG(13,i=>[isoAgo(360-i*30),9120+i*430+(i%2)*20]),heat:RNG(13,i=>[isoAgo(360-i*30),31250+i*1520+(i%2)*60])},
+      {id:'pellets',type:'pellets',engine:'delivery',name:'Пеллеты',unit:'кг',kwhPerUnit:4.8,capacity:1200,
+        deliveries:[{d:isoAgo(300),kg:1500,eur:540},{d:isoAgo(120),kg:1500,eur:585}],
+        checks:[{d:isoAgo(300),kg:1500},{d:isoAgo(200),kg:620},{d:isoAgo(120),kg:1420},{d:isoAgo(40),kg:760}]},
+      {id:'allocators',type:'allocators',engine:'units',name:'Радиаторы',unit:'ед.',
+        readings:RNG(5,i=>[isoAgo(360-i*90),610+i*138]),
+        statements:[{d:isoAgo(60),periodFrom:isoAgo(420),periodTo:isoAgo(60),units:2400,eur:1980}]},
+    ]},
+    modules:['power','water','heating','rent','nk'],
+    profile:{housing:'rent',showHouse:false,heatTypes:['oil']},
+    contracts:[],
+  };
+}
+function enterDemo(){
+  DEMO=true; S=demoState(); REV=0; BASE=null; norm(); tab='sum';
+  try{history.replaceState(null,'','#sum');}catch(e){}
+  render(); setStatus('Демо-аккаунт: примерные данные, только в этой вкладке.');
+}
+function exitDemo(){
+  DEMO=false; S=JSON.parse(DEFAULT_STATE); REV=0; BASE=null; norm(); tab='sum';
+  try{history.replaceState(null,'','#sum');}catch(e){}
+  showLogin();
 }
 function accountBlock(){
   return (isLocal()
@@ -1290,6 +1343,7 @@ window.addEventListener('beforeunload',e=>{
   if(dirty){e.preventDefault();e.returnValue='';}
 });
 async function push(msg, mutate, action){
+  if(DEMO){ syncHeating(S); setStatus(msg+' Демо-аккаунт: на сервер не отправлено.','ok',action); return; }
   setStatus('Сохраняю…');
   if(isLocal()){
     syncHeating(S);
@@ -1326,7 +1380,7 @@ async function push(msg, mutate, action){
 function keepPending(){ try{localStorage.setItem('home_pending',JSON.stringify({rev:REV,data:S,base:BASE}));}catch(e){} }
 function clearPending(){ try{localStorage.removeItem('home_pending');}catch(e){} }
 function getPending(){ try{return JSON.parse(localStorage.getItem('home_pending')||'null');}catch(e){return null;} }
-async function retryPending(){ const p=getPending(); if(!p) return; S=p.data; REV=p.rev; BASE=p.base||null; render(); await push('Записи, внесённые без связи, отправлены.', null); }
+async function retryPending(){ if(DEMO) return; const p=getPending(); if(!p) return; S=p.data; REV=p.rev; BASE=p.base||null; render(); await push('Записи, внесённые без связи, отправлены.', null); }
 async function load(keepStatus){
   if(isLocal()){ loadLocal(); return; }
   try{
@@ -1357,11 +1411,14 @@ function showLogin(err){
       <p class="mute ${err?'bad':''}" id="lerr" role="alert" style="margin:0">${err||(regMode?'Логин — 3–64 символа: буквы, цифры, точка, дефис, @ или +. Пароль — от 6 знаков.':'На этом устройстве вход сохранится на 90 дней.')}</p>
       <button class="btn" id="lbtn">${regMode?'Создать аккаунт':'Войти'}</button>
       <button type="button" class="link" id="lswitch" style="text-align:center">${regMode?'У меня уже есть аккаунт':'Создать аккаунт'}</button>
+      <button type="button" class="btn ghost" id="ldemo">Демо-аккаунт</button>
+      <p class="mute" style="margin:0;font-size:.85em">Примерные данные за год. Ничего не отправляется на сервер и не сохраняется.</p>
       <button type="button" class="link" id="llocal" style="text-align:center">Продолжить без аккаунта</button>
       <p class="mute" style="margin:0;font-size:.85em">${hasLocalData()?'Данные, внесённые на этом устройстве без аккаунта, после входа добавятся в аккаунт.':'Без аккаунта данные хранятся только в этом браузере; позже их можно перенести в аккаунт.'}</p>
     </form></section>`;
   $('lswitch').onclick=()=>{regMode=!regMode;showLogin();};
   $('llocal').onclick=()=>{ try{localStorage.setItem(LOCAL_MODE,'1');}catch(e){} loadLocal(); };
+  $('ldemo').onclick=enterDemo;
   $('f_login').onsubmit=async e=>{e.preventDefault();
     $('lbtn').disabled=true; $('lbtn').textContent='Проверяю…';
     const path=regMode?'/api/register':'/api/login';
@@ -1376,7 +1433,7 @@ function showLogin(err){
     }catch(err){ showLogin('Нет связи с сервером. Проверьте интернет.'); }
   };
 }
-async function logout(){ if(isLocal()){ regMode=true; showLogin(); return; } clearPending(); try{await fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:authHeaders()});}catch(e){} setToken(null); showLogin('Вы вышли.'); }
+async function logout(){ if(DEMO){ exitDemo(); return; } if(isLocal()){ regMode=true; showLogin(); return; } clearPending(); try{await fetch('/api/logout',{method:'POST',credentials:'same-origin',headers:authHeaders()});}catch(e){} setToken(null); showLogin('Вы вышли.'); }
 window.addEventListener('online',()=>{ if(getPending()) retryPending(); });
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&getPending()) retryPending(); });
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1)||'sum';if(h!==tab){tab=h;setStatus('');render();window.scrollTo(0,0);}});
