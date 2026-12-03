@@ -33,17 +33,17 @@ import androidx.compose.ui.unit.sp
 import app.homemeters.android.AppModel
 
 /**
- * Heating types the user can pick (docs/heating-plan.md). [ready] is true when the type has a
- * measuring screen; the others can be chosen and are kept, but show "coming soon" until phase 3.
+ * Heating types the user can pick (docs/heating-plan.md). Every type has a measuring screen
+ * (docs/heating-screens.md); [ready] stays so a type can be shown as "coming soon" again if needed.
  */
 enum class HeatingType(val id: String, val label: String, val hint: String, val ready: Boolean) {
     OIL("oil", "Масло", "Heizöl · бак и щуп", ready = true),
-    GAS("gas", "Газ", "Erdgas · счётчик м³", ready = false),
-    PELLETS("pellets", "Пеллеты", "Pellets · поставки", ready = false),
-    HEAT_PUMP("heatpump", "Тепловой насос", "Wärmepumpe · счётчик кВт·ч", ready = false),
-    DISTRICT("district", "Центральное", "Fernwärme · счётчик", ready = false),
-    ALLOCATORS("allocators", "Радиаторы", "Heizkostenverteiler · единицы", ready = false),
-    OTHER("other", "Другое", "Ручной счётчик", ready = false);
+    GAS("gas", "Газ", "Erdgas · счётчик м³", ready = true),
+    PELLETS("pellets", "Пеллеты", "Pellets · поставки", ready = true),
+    HEAT_PUMP("heatpump", "Тепловой насос", "Wärmepumpe · счётчик кВт·ч", ready = true),
+    DISTRICT("district", "Центральное", "Fernwärme · счётчик", ready = true),
+    ALLOCATORS("allocators", "Радиаторы", "Heizkostenverteiler · единицы", ready = true),
+    OTHER("other", "Другое", "Ручной счётчик", ready = true);
 
     companion object {
         fun byId(id: String): HeatingType? = entries.firstOrNull { it.id == id }

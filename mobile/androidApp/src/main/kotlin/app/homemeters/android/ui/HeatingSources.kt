@@ -11,6 +11,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -37,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -61,9 +68,9 @@ import kotlin.math.sin
 /*
  * Measuring screens for the heating sources that are not oil (docs/heating-plan.md, phase 3).
  * Each source has its own colour set and its own visual, so it is recognisable at a glance:
- *   gas          — a pressure dial (needle = this month against the peak month)
+ *   gas          — a black drum counter, the tenth in the hero colour (docs/heating-screens.md)
  *   district     — a flowing pipe (the kWh count sits in the pipe)
- *   heat pump    — a ring that fills to JAZ ÷ 5 (the efficiency figure)
+ *   heat pump    — a 1–6 scale with the JAZ value as a marker
  *   pellets      — a silo whose level is the last stock check
  *   allocators   — a row of radiator fins, one per billing period
  *   other        — the odometer, like electricity and water
@@ -109,18 +116,18 @@ fun defaultHeatingSource(type: HeatingType): HeatingSource = HeatingSource(
 
 /** Colour set per heating type. Light: a tinted page under a saturated hero. Dark: a deep hero. */
 fun heatingPalette(type: HeatingType, dark: Boolean): SectionPalette = when (type) {
-    HeatingType.GAS -> tone(dark, 0xFF6B3FA0, 0xFF2A1A40, 0xFFEFE9F6, 0xFF6B3FA0, 0xFFB594E0)
-    HeatingType.DISTRICT -> tone(dark, 0xFFB8443A, 0xFF3A1714, 0xFFF6E9E7, 0xFFB8443A, 0xFFF07A6E)
-    HeatingType.HEAT_PUMP -> tone(dark, 0xFF17786B, 0xFF0F3B36, 0xFFE4F3F0, 0xFF17786B, 0xFF4FD1BF)
-    HeatingType.PELLETS -> tone(dark, 0xFF8A6A3E, 0xFF35291A, 0xFFF4EEE4, 0xFF8A6A3E, 0xFFD9B27C)
-    HeatingType.ALLOCATORS -> tone(dark, 0xFFA3456E, 0xFF3A1B2A, 0xFFF6E8EE, 0xFFA3456E, 0xFFE88DB4)
-    HeatingType.OTHER -> tone(dark, 0xFF5F6B73, 0xFF23282C, 0xFFECEEEF, 0xFF5F6B73, 0xFFA8B2BA)
+    HeatingType.GAS -> tone(dark, 0xFF7EC8F0, 0xFF2A1A40, 0xFFE6F4FC, 0xFF2D8BC9, 0xFFB594E0, on = 0xFF0B2233)
+    HeatingType.DISTRICT -> tone(dark, 0xFFC2185B, 0xFF3A1714, 0xFFF9E6EE, 0xFFC2185B, 0xFFF07A6E, on = 0xFFFFFFFF)
+    HeatingType.HEAT_PUMP -> tone(dark, 0xFF5B4BC4, 0xFF0F3B36, 0xFFECEAF9, 0xFF5B4BC4, 0xFF4FD1BF, on = 0xFFFFFFFF)
+    HeatingType.PELLETS -> tone(dark, 0xFFD9A441, 0xFF35291A, 0xFFFBF3E2, 0xFFA8701A, 0xFFD9B27C, on = 0xFF1F1608)
+    HeatingType.ALLOCATORS -> tone(dark, 0xFFF08A7E, 0xFF3A1B2A, 0xFFFCEBE8, 0xFFD2574A, 0xFFE88DB4, on = 0xFF2A0F0C)
+    HeatingType.OTHER -> tone(dark, 0xFF8A8F98, 0xFF23282C, 0xFFECEDEE, 0xFF5E646D, 0xFFA8B2BA, on = 0xFF111111)
     HeatingType.OIL -> sectionPalette(Section.OIL, dark)
 }
 
-private fun tone(dark: Boolean, hero: Long, darkHero: Long, tint: Long, bar: Long, darkBar: Long) = SectionPalette(
+private fun tone(dark: Boolean, hero: Long, darkHero: Long, tint: Long, bar: Long, darkBar: Long, on: Long) = SectionPalette(
     hero = Color(if (dark) darkHero else hero),
-    on = Color.White,
+    on = if (dark) Color.White else Color(on),
     tint = if (dark) C.dPage else Color(tint),
     bar = if (dark) Color(darkBar) else Color(bar),
     navSwatch = Color(hero),
@@ -162,7 +169,7 @@ fun GaugeDial(fraction: Float, color: Color, modifier: Modifier = Modifier) {
 
 /** A pipe with light running through it. Stops moving under reduced motion. */
 @Composable
-fun PipeFlow(color: Color, modifier: Modifier = Modifier) {
+fun PipeFlow(color: Color, modifier: Modifier = Modifier, pulseOn: Double = 0.0) {
     val reduced = rememberReducedMotion()
     val transition = rememberInfiniteTransition(label = "pipe")
     val phase by transition.animateFloat(
@@ -171,6 +178,17 @@ fun PipeFlow(color: Color, modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(durationMillis = 1600, easing = LinearEasing)),
         label = "pipePhase",
     )
+    // A new reading sends a slug of heat along the pipe (not on first open).
+    val slug = remember { Animatable(1f) }
+    var seen by remember { mutableStateOf<Double?>(null) }
+    LaunchedEffect(pulseOn) {
+        val before = seen
+        seen = pulseOn
+        if (before != null && before != pulseOn && !reduced) {
+            slug.snapTo(0f)
+            slug.animateTo(1f, tween(1200, easing = androidx.compose.animation.core.CubicBezierEasing(.45f, 0f, .2f, 1f)))
+        }
+    }
     Canvas(modifier) {
         val h = size.height * 0.42f
         val y = size.height / 2
@@ -186,6 +204,18 @@ fun PipeFlow(color: Color, modifier: Modifier = Modifier) {
         while (x < size.width) {
             drawLine(color, Offset(x, y), Offset(x + dash, y), strokeWidth = h * 0.22f, cap = StrokeCap.Round)
             x += period
+        }
+        if (slug.value < 1f) {
+            val w = size.width * 0.12f
+            val sx = -w + (size.width + w) * slug.value
+            val alpha = (1f - kotlin.math.abs(slug.value - 0.5f) * 2f).coerceIn(0f, 1f).coerceAtLeast(0.15f) * 0.85f
+            val pipe = Path().apply {
+                addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, y - h / 2, size.width, y + h / 2, androidx.compose.ui.geometry.CornerRadius(h / 2)))
+            }
+            drawContext.canvas.save()
+            drawContext.canvas.clipPath(pipe)
+            drawRect(color.copy(alpha = alpha), Offset(sx, y - h / 2), Size(w, h))
+            drawContext.canvas.restore()
         }
     }
 }
@@ -205,6 +235,58 @@ fun ProgressRing(fraction: Float, color: Color, modifier: Modifier = Modifier) {
         val arcSize = Size(2 * r, 2 * r)
         drawArc(color.copy(alpha = 0.22f), -90f, 360f, false, topLeft, arcSize, style = Stroke(stroke))
         drawArc(color, -90f, 360f * sweep.value, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+    }
+}
+
+/**
+ * Gas: a black drum counter. Five whole digits, then the tenth in the hero colour (docs/heating-screens.md).
+ * Cells are a little smaller than the prototype so five digits and the tenth fit a 360 dp phone.
+ */
+@Composable
+fun GasDrum(value: Double, colors: SectionPalette, unit: String) {
+    val text = String.format(java.util.Locale.US, "%.1f", value.coerceAtLeast(0.0))
+    val whole = text.substringBefore('.').padStart(5, '0').takeLast(5)
+    val tenth = text.substringAfter('.').take(1)
+    Row(
+        Modifier
+            .background(Color.Black, RoundedCornerShape(14.dp))
+            .padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        whole.forEachIndexed { i, ch -> DrumDigit(ch, i, bg = Color(0xFF1F2326), ink = Color.White, split = Color.Black) }
+        Text(",", color = Color.White, fontFamily = Unbounded, fontSize = 36.sp, modifier = Modifier.padding(horizontal = 2.dp))
+        DrumDigit(tenth.firstOrNull() ?: '0', 5, bg = colors.hero, ink = colors.on, split = Color(0xFF0B2233))
+    }
+}
+
+@Composable
+private fun DrumDigit(d: Char, index: Int, bg: Color, ink: Color, split: Color) {
+    FlipDigit(digit = d.digitToInt(), bg = bg, ink = ink, width = 46.dp, height = 68.dp, fontSize = 40.sp, index = index, split = split)
+}
+
+/**
+ * Heat pump: a scale from 1 to 6 with the JAZ value as a marker (docs/heating-screens.md).
+ * The bar fills and the marker slides to the value; it does not wrap like the old ring.
+ */
+@Composable
+fun JazScale(jaz: Double?, on: Color, hero: Color, modifier: Modifier = Modifier) {
+    val reduced = rememberReducedMotion()
+    val fraction = (((jaz ?: 1.0) - 1.0) / 5.0).coerceIn(0.0, 1.0).toFloat()
+    val pos = remember { Animatable(if (reduced) fraction else 0f) }
+    LaunchedEffect(fraction) {
+        pos.animateTo(fraction, tween(durationMillis = motionMs(reduced, 1100), easing = AppEase))
+    }
+    Canvas(modifier) {
+        val h = 22.dp.toPx()
+        val r = h / 2
+        val top = size.height / 2 - r
+        val travel = size.width - 2 * r
+        val cx = r + travel * pos.value
+        drawRoundRect(on.copy(alpha = 0.25f), Offset(0f, top), Size(size.width, h), CornerRadius(r))
+        drawRoundRect(on, Offset(0f, top), Size(cx + r, h), CornerRadius(r))
+        drawCircle(hero, radius = 11.dp.toPx(), center = Offset(cx, size.height / 2))
+        drawCircle(on, radius = 11.dp.toPx(), center = Offset(cx, size.height / 2), style = Stroke(width = 3.dp.toPx()))
     }
 }
 
@@ -264,12 +346,16 @@ fun Silo(fraction: Float, color: Color, modifier: Modifier = Modifier) {
 fun Fins(values: List<Float>, color: Color, modifier: Modifier = Modifier) {
     val reduced = rememberReducedMotion()
     Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        values.forEach { v ->
-            val h by animateFloatAsState(
-                targetValue = v.coerceIn(0.04f, 1f),
-                animationSpec = tween(durationMillis = motionMs(reduced, 800), easing = AppEase),
-                label = "fin",
-            )
+        values.forEachIndexed { i, v ->
+            val target = v.coerceIn(0.04f, 1f)
+            val rise = remember { Animatable(if (reduced) target else 0.04f) }
+            LaunchedEffect(target) {
+                rise.animateTo(
+                    target,
+                    tween(durationMillis = motionMs(reduced, 800), delayMillis = if (reduced) 0 else 150 + i * 80, easing = AppEase),
+                )
+            }
+            val h = rise.value
             Box(
                 Modifier
                     .weight(1f)
@@ -453,7 +539,6 @@ fun MeterSourceScreen(type: HeatingType, model: AppModel, dark: Boolean) {
     val c = meterCalc(src.asMeter())
     val monthQty = c.months.lastOrNull()?.let { it.fcQty ?: it.qty } ?: 0.0
     val monthKwh = energyKwh(monthQty, src.kwhPerUnit)
-    val peak = c.months.maxOfOrNull { it.qty }?.takeIf { it > 0 } ?: 1.0
     val plateInk = if (dark) C.dPlateInk else C.plateInk
     val mute = if (dark) C.dPlateMute else C.plateMute
 
@@ -463,17 +548,11 @@ fun MeterSourceScreen(type: HeatingType, model: AppModel, dark: Boolean) {
         subtitle = if (src.price > 0) "${fmt(src.price, 2)} € за ${src.unit}" else "тариф пока не задан",
         visual = {
             when (type) {
-                HeatingType.GAS -> Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment = Alignment.Center) {
-                    GaugeDial(
-                        fraction = (monthQty / peak).toFloat(),
-                        color = colors.on,
-                        modifier = Modifier.size(210.dp),
-                    )
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        AnimatedNumber(value = monthQty, format = { fmt(it, 1) }) {
-                            Text(it, color = colors.on, fontFamily = Unbounded, fontSize = 30.sp, fontWeight = FontWeight.Medium)
-                        }
-                        Text("${src.unit} за месяц", color = colors.on, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                HeatingType.GAS -> Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    GasDrum(value = c.r.lastOrNull()?.value ?: 0.0, colors = colors, unit = src.unit)
+                    Spacer(Modifier.height(12.dp))
+                    AnimatedNumber(value = monthQty, format = { fmt(it, 1) }) {
+                        Text("$it ${src.unit} за месяц", color = colors.on, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 HeatingType.DISTRICT -> Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -481,7 +560,7 @@ fun MeterSourceScreen(type: HeatingType, model: AppModel, dark: Boolean) {
                         Text(it, color = colors.on, fontFamily = Unbounded, fontSize = 34.sp, fontWeight = FontWeight.Medium)
                     }
                     Spacer(Modifier.height(16.dp))
-                    PipeFlow(color = colors.on, modifier = Modifier.fillMaxWidth().height(64.dp))
+                    PipeFlow(color = colors.on, modifier = Modifier.fillMaxWidth().height(64.dp), pulseOn = c.r.lastOrNull()?.value ?: 0.0)
                 }
                 else -> {
                     Odometer(value = c.r.lastOrNull()?.value ?: 0.0, unit = src.unit)
@@ -574,23 +653,26 @@ fun HeatPumpScreen(model: AppModel, dark: Boolean) {
         dark = dark,
         subtitle = "электричество → тепло",
         visual = {
-            Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment = Alignment.Center) {
-                ProgressRing(
-                    fraction = ((result.jaz ?: 0.0) / 5.0).toFloat(),
-                    color = colors.on,
-                    modifier = Modifier.size(210.dp),
-                )
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val jazValue = result.jaz
-                    if (jazValue != null) {
-                        AnimatedNumber(value = jazValue, format = { fmt(it, 1) }) {
-                            Text(it, color = colors.on, fontFamily = Unbounded, fontSize = 46.sp, fontWeight = FontWeight.Medium)
-                        }
-                    } else {
-                        Text("—", color = colors.on, fontFamily = Unbounded, fontSize = 46.sp, fontWeight = FontWeight.Medium)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val jazValue = result.jaz
+                if (jazValue != null) {
+                    AnimatedNumber(value = jazValue, format = { fmt(it, 1) }) {
+                        Text(it, color = colors.on, fontFamily = Unbounded, fontSize = 46.sp, fontWeight = FontWeight.Medium)
                     }
-                    Text("JAZ", color = colors.on, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                } else {
+                    Text("—", color = colors.on, fontFamily = Unbounded, fontSize = 46.sp, fontWeight = FontWeight.Medium)
                 }
+                Text("JAZ", color = colors.on, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(14.dp))
+                JazScale(jaz = jazValue, on = colors.on, hero = colors.hero, modifier = Modifier.fillMaxWidth().height(40.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("1", color = colors.on, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("6", color = colors.on, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text("Воздух 3–4 · Земля 4–5", color = colors.on, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             }
         },
     ) {
