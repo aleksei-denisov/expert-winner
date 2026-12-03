@@ -226,6 +226,36 @@ a.btn{text-decoration:none}
 .gear svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .gear:hover{background:rgba(0,0,0,.08)}
 .cfg{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 12px}.cfg dt{font-weight:600}.cfg dd{margin:0}
+/* heating types: one colour each (docs/heating-screens.md) */
+body[data-w="gas"]{--c:#7EC8F0;--on:#0B2233;--tint:#E6F4FC;--dbar:#2D8BC9}
+body[data-w="pellets"]{--c:#D9A441;--on:#1F1608;--tint:#FBF3E2;--dbar:#A8701A}
+body[data-w="heatpump"]{--c:#5B4BC4;--on:#fff;--tint:#ECEAF9;--dbar:#5B4BC4}
+body[data-w="district"]{--c:#C2185B;--on:#fff;--tint:#F9E6EE;--dbar:#C2185B}
+body[data-w="allocators"]{--c:#F08A7E;--on:#2A0F0C;--tint:#FCEBE8;--dbar:#D2574A}
+body[data-w="other"]{--c:#8A8F98;--on:#111;--tint:#ECEDEE;--dbar:#5E646D}
+@media (prefers-color-scheme:dark){
+  body[data-w="gas"]{--c:#1B2F3F;--on:#F2F2F2;--dbar:#7EC8F0}body[data-w="pellets"]{--c:#35291A;--on:#F2F2F2;--dbar:#D9B27C}
+  body[data-w="heatpump"]{--c:#2A2554;--on:#F2F2F2;--dbar:#A79BF0}body[data-w="district"]{--c:#3A1424;--on:#F2F2F2;--dbar:#F07AA8}
+  body[data-w="allocators"]{--c:#3A1B18;--on:#F2F2F2;--dbar:#F08A7E}body[data-w="other"]{--c:#23282C;--on:#F2F2F2;--dbar:#A8B2BA}}
+.sub-heat{padding:0 0 6px 38px}.sub-heat .opt{padding:9px 6px}
+.heat-switch{max-width:100%;overflow-x:auto}.odo{perspective:300px}.odo span{transform-origin:50% 0}.odo span.flip{animation:flap .16s cubic-bezier(.55,0,1,.45)}
+@keyframes flap{from{transform:rotateX(-80deg);filter:brightness(.6)}to{transform:none;filter:none}}
+.odo b.sep{color:#fff;font:600 32px/1 var(--display);align-self:center;width:10px;text-align:center}
+.odo span.dec{background:linear-gradient(var(--c) 0 47%,#0B2233 47% 53%,var(--c) 53%);color:var(--on)}
+.pipe{display:block;width:100%;max-width:420px;height:auto;margin:14px 0 4px;color:var(--on)}
+.pipe .flow{animation:pipeflow 1.6s linear infinite}@keyframes pipeflow{to{stroke-dashoffset:-20}}
+.pipe.pulse .slug{animation:slug 1.2s cubic-bezier(.45,0,.2,1)}@keyframes slug{0%{transform:translateX(0);opacity:0}15%,80%{opacity:.9}100%{transform:translateX(420px);opacity:0}}
+.jazbig{margin:6px 0 14px}.jaz{max-width:420px}
+.jaz-bar{position:relative;height:22px;border-radius:11px;background:color-mix(in srgb,var(--on) 25%,transparent)}
+.jaz-bar i{position:absolute;inset:0;border-radius:11px;background:var(--on);transform-origin:left;transform:scaleX(var(--p));animation:jgrow 1.1s cubic-bezier(.16,1,.3,1) both}
+.jaz-bar b{position:absolute;top:50%;left:calc(var(--p)*(100% - 22px));width:22px;height:22px;margin-top:-11px;box-sizing:border-box;border-radius:50%;background:var(--c);border:3px solid var(--on);animation:jslide 1.1s cubic-bezier(.16,1,.3,1) both}
+@keyframes jgrow{from{transform:scaleX(0)}}@keyframes jslide{from{left:0}}
+.jaz-l{display:flex;justify-content:space-between;font:600 13px var(--text);margin-top:4px}.jaz p{margin:4px 0 0;font-size:13px}
+.silo-wrap{display:flex;gap:18px;align-items:center;margin:8px 0 14px}.silo{width:min(46vw,200px);height:auto;color:var(--on);flex:none}
+.silo .lvl{animation:silorise 1.1s cubic-bezier(.16,1,.3,1) both}@keyframes silorise{from{transform:translateY(112px)}to{transform:translateY(var(--y))}}
+.silo .lvl{transform:translateY(var(--y))}
+.fins{display:flex;align-items:flex-end;gap:6px;height:150px;margin:12px 0}.fins i{flex:1;max-width:44px;height:var(--h);background:var(--on);border-radius:6px;transform-origin:bottom;animation:fingrow .8s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(150ms + var(--i)*80ms)}
+@keyframes fingrow{from{transform:scaleY(.04)}}
 @keyframes ferr-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 #setup-err:not([hidden]){animation:ferr-in .2s var(--out)}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#151617;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));display:flex;justify-content:center}
@@ -520,6 +550,7 @@ function oilView(){
   return `
   <header class="hero">
     <div class="title"><h1>Масло</h1><span>бак ${fmt(O.tankL)} л</span></div>
+    ${HEATING_V3?heatSwitch():''}
     ${c.nowL!=null?`<div class="tank-wrap"><div class="tank" role="img" aria-label="Бак заполнен примерно на ${fmt(pct)}%"><i style="height:${pct}%"></i></div>
       <div class="tank-nums"><span class="big">${fmt(c.nowL)} <small>л</small></span><span style="font-weight:600">примерно, ${fmt(pct)}% бака</span><span>замер ${longDate(c.nowD)}</span>
       ${c.daysLeft!=null?`<span style="font-weight:600">${c.daysLeft<45?'Пора заказывать: ':'Хватит на '}${fmt(c.daysLeft)} ${DAYSG(c.daysLeft)}</span>`:''}</div></div>`
@@ -556,6 +587,247 @@ function oilView(){
     <p class="mute full" style="margin:0">Сантиметры пересчитываются в литры линейно — верно для прямоугольных и батарейных баков.</p>
   </div><button class="btn" id="o_save">Сохранить</button></details></section>
   </div>`;
+}
+
+/* ---------- Отопление: источники по типам (docs/heating-screens.md) ----------
+   Масло — oilView выше. Остальные типы пишут в S.heating.sources в том же формате, что и Android. */
+const HEAT_TYPES=[['oil','Масло'],['gas','Газ'],['pellets','Пеллеты'],['heatpump','Тепловой насос'],['district','Центральное'],['allocators','Радиаторы'],['other','Другое']];
+const HEAT_DEF={gas:{engine:'meter',unit:'м³',kwh:10.5},district:{engine:'meter',unit:'кВт·ч',kwh:1},other:{engine:'meter',unit:'ед.',kwh:1},
+  heatpump:{engine:'meter',unit:'кВт·ч',kwh:1},pellets:{engine:'delivery',unit:'кг',kwh:4.8,capacity:1000},allocators:{engine:'units',unit:'ед.',kwh:0}};
+let heatType='oil';
+const heatLabel=t=>(HEAT_TYPES.find(x=>x[0]===t)||[])[1]||t;
+const heatSrc=t=>((S.heating||{}).sources||[]).find(x=>x.id===t);
+const heatDraft=t=>heatSrc(t)||{id:t,type:t,engine:HEAT_DEF[t].engine,name:heatLabel(t),nk:false,kwhPerUnit:HEAT_DEF[t].kwh,unit:HEAT_DEF[t].unit,price:0,priceUnit:'eur',
+  base:0,norm:0,abs:0,readings:[],heat:[],capacity:HEAT_DEF[t].capacity||0,deliveries:[],checks:[],statements:[]};
+const heatMut=(t,fn)=>()=>{let s=heatSrc(t); if(!s){s=heatDraft(t);S.heating.sources.push(s);} fn(s);};
+const byDate=(a,b)=>pd(a.d||a[0])-pd(b.d||b[0]);
+
+function jazCalc(el,ht){
+  const e=new Map(el),h=new Map(ht), common=[...e.keys()].filter(k=>h.has(k)).sort();
+  if(common.length<2) return {};
+  const a=common[0],b=common[common.length-1], ek=e.get(b)-e.get(a), hk=h.get(b)-h.get(a);
+  return ek<=0||hk<0?{heat:hk,el:ek}:{jaz:hk/ek,heat:hk,el:ek};
+}
+function deliveryCalc(dl,ck){
+  const D=dl.filter(x=>x.kg>0).sort(byDate), tk=D.reduce((s,x)=>s+x.kg,0), te=D.reduce((s,x)=>s+x.eur,0), perKg=tk>0?te/tk:null;
+  const C=[...ck].sort(byDate), uses=C.length>=2&&perKg!=null, periods=[];
+  if(uses){ for(let i=1;i<C.length;i++){
+    const t0=pd(C[i-1].d),t1=pd(C[i].d), got=D.filter(x=>pd(x.d)>t0&&pd(x.d)<=t1).reduce((s,x)=>s+x.kg,0);
+    const used=Math.max(0,C[i-1].kg+got-C[i].kg), span=(t1-t0)/DAY; if(span>0) periods.push({used,eur:used*perKg,days:span}); } }
+  else for(let i=1;i<D.length;i++){ const span=(pd(D[i].d)-pd(D[i-1].d))/DAY; if(span>0) periods.push({used:D[i-1].kg,eur:D[i-1].eur,days:span}); }
+  const rem=C.length?C[C.length-1].kg:null;
+  if(!periods.length) return {perKg,remaining:rem,periods};
+  const used=periods.reduce((s,x)=>s+x.used,0), days=periods.reduce((s,x)=>s+x.days,0), cost=periods.reduce((s,x)=>s+x.eur,0), daily=used/days;
+  return {periods,perKg:used>0?cost/used:perKg,used,days,daily,cost,remaining:rem,daysLeft:rem!=null&&daily>0?rem/daily:null};
+}
+function unitsCalc(rd,st){
+  const R=[...rd].sort(byDate), last=st.filter(x=>x.units>0).sort(byDate).pop(), price=last?last.eur/last.units:null, periods=[];
+  for(let i=1;i<R.length;i++){const span=(pd(R[i][0])-pd(R[i-1][0]))/DAY; if(span>0) periods.push({units:R[i][1]-R[i-1][1],days:span,from:R[i-1][0],to:R[i][0]});}
+  if(R.length<2) return {price,periods};
+  const used=R[R.length-1][1]-R[0][1], span=(pd(R[R.length-1][0])-pd(R[0][0]))/DAY, perDay=span>0?used/span:null, year=perDay!=null?perDay*365:null;
+  return {price,periods,used,days:span,perDay,cost:price!=null?used*price:null,year,yearEur:year!=null&&price!=null?year*price:null};
+}
+
+/* Which heating types the person uses (S.profile.heatTypes, set in «Что отслеживать»).
+   Without the list: the types that already have a source, or oil. Data of an unselected type is kept, only hidden. */
+function heatTypesOn(){
+  const p=S.profile&&S.profile.heatTypes;
+  if(Array.isArray(p)&&p.length) return HEAT_TYPES.map(t=>t[0]).filter(id=>p.includes(id));
+  const ids=((S.heating||{}).sources||[]).map(x=>x.id);
+  return ids.length?HEAT_TYPES.map(t=>t[0]).filter(id=>ids.includes(id)):['oil'];
+}
+function curHeat(){ const l=heatTypesOn(); if(!l.includes(heatType)) heatType=l[0]; return heatType; }
+const HEAT_INFO={oil:'Бак, заправки, уровень в баке',gas:'Газовый счётчик, тариф, сколько хватит',pellets:'Поставки, склад, расход',
+  heatpump:'Электричество и тепло, коэффициент JAZ',district:'Центральное отопление по счётчику тепла',allocators:'Радиаторные распределители и счёт',other:'Любой другой источник по показаниям'};
+
+function heatSwitch(){
+  const list=heatTypesOn(), cur=curHeat();
+  const chip=([id,l])=>`<a href="#oil" data-ht="${id}" ${id===cur?'aria-current="page"':''}>${l}</a>`;
+  return `<nav class="switch heat-switch" aria-label="Источник отопления">${HEAT_TYPES.filter(([id])=>list.includes(id)).map(chip).join('')}</nav>`;
+}
+function heatSwitchBind(){ $('view').querySelectorAll('[data-ht]').forEach(a=>a.onclick=e=>{e.preventDefault();heatType=a.dataset.ht;render();window.scrollTo(0,0);}); }
+
+/* visuals */
+function drum(value,unit){
+  const [w,f]=Math.max(0,value).toFixed(1).split('.');
+  return `<div class="odo-row"><div class="odo drum" role="img" aria-label="Показание ${fmt(value,1)} ${unit}">${[...w.padStart(5,'0').slice(-5)].map(d=>`<span>${d}</span>`).join('')}<b class="sep" aria-hidden="true">,</b><span class="dec">${f}</span></div><span class="odo-u" aria-hidden="true">${unit}</span></div>`;
+}
+const pipeSvg=(pulse)=>`<svg class="pipe ${pulse?'pulse':''}" viewBox="0 0 360 60" role="img" aria-label="Труба с потоком тепла"><defs><clipPath id="pclip"><rect x="6" y="10" width="348" height="40" rx="20"/></clipPath></defs>
+  <rect x="6" y="10" width="348" height="40" rx="20" fill="currentColor" opacity=".25"/><path class="flow" d="M26 30H334" stroke="currentColor" stroke-width="7" stroke-dasharray="2 18" stroke-linecap="round" fill="none"/>
+  <g clip-path="url(#pclip)"><rect class="slug" x="-50" y="10" width="50" height="40" fill="currentColor" opacity="0"/></g></svg>`;
+const jazScale=j=>{const p=j==null?0:Math.min(1,Math.max(0,(j-1)/5));return `<div class="jaz"><div class="jaz-bar" style="--p:${p}"><i></i><b></b></div><div class="jaz-l"><span>1</span><span>6</span></div><p>Воздух 3–4 · Земля 4–5</p></div>`;};
+const siloSvg=p=>`<svg class="silo" viewBox="0 0 260 170" role="img" aria-label="Силос заполнен примерно на ${fmt(p*100)}%"><defs><clipPath id="sclip"><path d="M60 40H180L202 150H38Z"/></clipPath>
+  <pattern id="pel" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2.2" fill="currentColor" opacity=".35"/><circle cx="6" cy="6" r="2.2" fill="currentColor" opacity=".35"/></pattern></defs>
+  <path d="M60 40H180L202 150H38Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/><path d="M52 40H188" stroke="currentColor" stroke-width="5"/>
+  <g clip-path="url(#sclip)"><g class="lvl" style="--y:${(1-p)*110}px"><rect x="30" y="40" width="180" height="112" fill="currentColor"/><rect x="30" y="40" width="180" height="112" fill="url(#pel)" style="mix-blend-mode:normal"/></g></g></svg>`;
+const finsHtml=vals=>{const m=Math.max(...vals,0)||1;return `<div class="fins" role="img" aria-label="Расход по периодам">${vals.map((v,i)=>`<i style="--h:${Math.max(4,v/m*100)}%;--i:${i}"></i>`).join('')}</div>`;};
+
+function heatTop(t,sub,visual){ return `<div class="title"><h1>${heatLabel(t)}</h1><span>${sub||''}</span></div>${heatSwitch()}${visual}`; }
+const heatSet=(extra,t,D,nkNote)=>`<section class="plate"><details><summary>Настройки</summary><div class="set">${extra}
+    <label class="check full"><input type="checkbox" id="h_nk" ${D.nk?'checked':''}> Оплачивается через Nebenkosten арендодателю</label></div><button class="btn" id="h_save">Сохранить</button></details></section>`;
+const num=(id,label,v,suf)=>field(id,label,`type="text" inputmode="decimal" autocomplete="off" value="${v}"`);
+const heatNum=(id,label,ph)=>field(id,label,`type="text" inputmode="decimal" autocomplete="off" ${ph?`placeholder="${ph}"`:''}`);
+const heatDelCol='<span class="sr">Удалить</span>';
+
+function heatView(t){
+  const D=heatDraft(t), e=D.engine;
+  if(e==='delivery') return heatPelletsView(D);
+  if(e==='units') return heatAllocView(D);
+  if(t==='heatpump') return heatPumpView(D);
+  return heatMeterView(D);
+}
+
+function heatMeterView(D){
+  const t=D.id,u=D.unit,dec=t==='gas'?1:0,c=meterCalc(D),last=c.r[c.r.length-1],prev=c.r[c.r.length-2],kwh=D.kwhPerUnit||1;
+  const lm=c.months[c.months.length-1], monthQty=lm?(lm.fc?lm.fcQty:lm.qty):0;
+  const days=last&&prev?Math.round((pd(last[0])-pd(prev[0]))/DAY):0;
+  const since=last?(prev?`${longDate(last[0])}: +${fmt(last[1]-prev[1],dec)} ${u} за ${days} ${DAYSG(days)}`:`Показание от ${longDate(last[0])}`):'';
+  let visual='';
+  if(t==='gas') visual=(last?drum(last[1],u):drum(0,u))+(c.months.length?`<p class="since">${fmt(monthQty,1)} ${u} за месяц, примерно ${fmt(monthQty*kwh)} кВт·ч</p>`:'');
+  else if(t==='district') visual=`<p class="big">${fmt(monthQty*kwh)} <small>кВт·ч за месяц</small></p>`+pipeSvg(_heatPulse(t,last?last[1]:0));
+  else visual=last?odometer(last[1],u):'';
+  visual+=last?`<p class="since">${since}</p>`:`<p class="empty-hint">Показаний пока нет. Перепишите число со счётчика.</p>`;
+  let tp='';
+  if(c.months.length){
+    tp+=tpRow('За год выйдет',`${fmt(c.year,dec)} <small>${u}</small>`,t==='gas'?`примерно ${fmt(c.year*kwh)} кВт·ч`:'по текущему темпу');
+    tp+=tpRow('В день',`${fmt(c.daily,dec?2:1)} <small>${u}</small>`,`за последний период ${fmt(c.lastRate,dec?2:1)}&nbsp;${u}`);
+    if(c.ppu) tp+=tpRow('Год обойдётся в',eur(c.yearCost),`примерно ${eur(c.yearCost/12)} в месяц`);
+  }
+  const rrows=c.r.map((x,i)=>{const rate=i?(x[1]-c.r[i-1][1])/((pd(x[0])-pd(c.r[i-1][0]))/DAY):null;
+    return `<tr><td>${fd(x[0])}</td><td>${fmt(x[1],dec)}</td><td>${rate==null?'—':fmt(rate,dec?2:1)}</td><td>${delBtn(x[0],'показание от '+fd(x[0]))}</td></tr>`;}).reverse();
+  return `<header class="hero">${heatTop(t,D.price?`${fmt(D.price,3)} € за ${u}`:'тариф пока не задан',visual)}
+    <section class="plate" aria-label="Новое показание"><form class="entry entry-reading" id="f_read">
+      ${field('v',`Показание, ${u}`,`type="text" inputmode="decimal" autocomplete="off" required ${last?`placeholder="${fmt(last[1],dec).replace(/\s/g,'')}"`:''}`,'full')}
+      ${field('d','Дата',`type="date" value="${today()}" required`)}<button class="btn">${icon('plus')}Добавить</button></form></section></header>
+  <div class="wrap">${tp?`<section class="tp" aria-label="Итоги">${tp}</section>`:`<p class="empty-hint">Ещё одно показание — и здесь появятся расход, прогноз и стоимость.</p>`}</div>
+  ${c.months.length?chartBlock(`По месяцам, ${u}`,'Расход по месяцам'):''}
+  <div class="wrap"><section class="plate"><h2>Показания</h2>${table(['Дата','Показание',`${u} в день`,heatDelCol],rrows,'Пока пусто.')}</section>
+  ${heatSet(num('h_price',`Цена за ${u}, €`,D.price)+num('h_base','Grundpreis, € в год',D.base)+(t==='gas'||t==='other'?num('h_kwh',`кВт·ч в 1 ${u}`,D.kwhPerUnit):''),t,D)}</div>`;
+}
+function heatMeterBind(D){
+  const t=D.id,dec=t==='gas'?1:0,c=meterCalc(D);
+  $('v').oninput=()=>fieldError('v','');
+  $('f_read').onsubmit=e=>{e.preventDefault();const d=$('d').value,v=parseNum($('v').value);
+    if(!d||v==null){fieldError('v','Введите число со счётчика.');return;}
+    const before=c.r.filter(x=>pd(x[0])<pd(d)).pop(), after=c.r.find(x=>pd(x[0])>pd(d));
+    if(before&&v<before[1]){fieldError('v',`Меньше показания от ${fd(before[0])} (${fmt(before[1],dec)}). Проверьте число.`);return;}
+    if(after&&v>after[1]){fieldError('v',`Больше показания от ${fd(after[0])} (${fmt(after[1],dec)}). Проверьте дату или число.`);return;}
+    commit('Показание добавлено.',heatMut(t,s=>{s.readings=s.readings.filter(x=>x[0]!==d);s.readings.push([d,v]);}),'v');};
+  delBind(d=>heatMut(t,s=>{s.readings=s.readings.filter(x=>x[0]!==d);}),'Показание удалено.');
+  $('h_save').onclick=()=>{const p={price:numOr('h_price',D.price),base:numOr('h_base',D.base),nk:$('h_nk').checked};if($('h_kwh'))p.kwhPerUnit=numOr('h_kwh',D.kwhPerUnit);commit('Сохранено.',heatMut(t,s=>Object.assign(s,p)));};
+  if(c.months.length){const full=c.months.filter(o=>!o.partial||o.fc);barChart(shortLabels(full.map(o=>o.key)).map((l,i)=>l+(full[i].fc?'*':'')),[{label:'Расход',data:full.map(o=>+(o.fc?o.fcQty:o.qty).toFixed(1)),color:css('--c'),fc:full.map(o=>o.fc)}],null,false);}
+}
+
+function heatPumpView(D){
+  const t='heatpump',R=[...D.readings].sort(byDate),H=[...D.heat].sort(byDate),j=jazCalc(D.readings,D.heat),c=meterCalc(D);
+  const visual=`<p class="big jazbig">${j.jaz!=null?fmt(j.jaz,1):'—'} <small>JAZ</small></p>${jazScale(j.jaz)}`+(j.jaz==null?`<p class="empty-hint">Нужно два дня, когда записаны и электричество, и тепло.</p>`:`<p class="since">${fmt(j.heat)} кВт·ч тепла на ${fmt(j.el)} кВт·ч электричества</p>`);
+  const dates=[...new Set([...R.map(x=>x[0]),...H.map(x=>x[0])])].sort((a,b)=>pd(a)-pd(b)), em=new Map(R),hm=new Map(H);
+  const rows=dates.map(d=>`<tr><td>${fd(d)}</td><td>${em.has(d)?fmt(em.get(d)):'—'}</td><td>${hm.has(d)?fmt(hm.get(d)):'—'}</td><td>${delBtn(d,'записи от '+fd(d))}</td></tr>`).reverse();
+  let tp='';
+  if(c.months.length){tp+=tpRow('Электричество в год',`${fmt(c.year)} <small>кВт·ч</small>`,'по текущему темпу'); if(c.ppu) tp+=tpRow('Год обойдётся в',eur(c.yearCost),`примерно ${eur(c.yearCost/12)} в месяц`);}
+  if(j.jaz!=null) tp+=tpRow('Коэффициент JAZ',fmt(j.jaz,1),'тепло ÷ электричество');
+  return `<header class="hero">${heatTop(t,'электричество → тепло',visual)}
+    <section class="plate" aria-label="Новая запись"><form class="entry" id="f_hp">
+      ${heatNum('hp_e','Электричество, кВт·ч',R.length?fmt(R[R.length-1][1]).replace(/\s/g,''):'')}${heatNum('hp_h','Счётчик тепла, кВт·ч',H.length?fmt(H[H.length-1][1]).replace(/\s/g,''):'')}
+      ${field('d','Дата',`type="date" value="${today()}" required`,'full')}<button class="btn full">${icon('plus')}Добавить</button></form>
+      <p class="note mute">Для JAZ нужны оба показания в одну дату. Можно вносить по одному.</p></section></header>
+  <div class="wrap">${tp?`<section class="tp" aria-label="Итоги">${tp}</section>`:''}
+  <section class="plate"><h2>Записи</h2>${table(['Дата','Эл.','Тепло',heatDelCol],rows,'Пока пусто.')}</section>
+  ${heatSet(num('h_price','Цена за кВт·ч, €',D.price)+num('h_base','Grundpreis, € в год',D.base),t,D)}</div>`;
+}
+function heatPumpBind(D){
+  const t='heatpump';
+  $('f_hp').onsubmit=e=>{e.preventDefault();const d=$('d').value,el=parseNum($('hp_e').value),h=parseNum($('hp_h').value);
+    if(!d||(el==null&&h==null)){fieldError('hp_e','Введите хотя бы одно показание.');return;}
+    commit('Записано.',heatMut(t,s=>{if(el!=null){s.readings=s.readings.filter(x=>x[0]!==d);s.readings.push([d,el]);}if(h!=null){s.heat=s.heat.filter(x=>x[0]!==d);s.heat.push([d,h]);}}),'hp_e');};
+  delBind(d=>heatMut(t,s=>{s.readings=s.readings.filter(x=>x[0]!==d);s.heat=s.heat.filter(x=>x[0]!==d);}),'Записи удалены.');
+  $('h_save').onclick=()=>{const p={price:numOr('h_price',D.price),base:numOr('h_base',D.base),nk:$('h_nk').checked};commit('Сохранено.',heatMut(t,s=>Object.assign(s,p)));};
+}
+
+function heatPelletsView(D){
+  const t='pellets',dc=deliveryCalc(D.deliveries,D.checks),cap=D.capacity||0,rem=dc.remaining,p=cap>0&&rem!=null?Math.min(1,rem/cap):0;
+  const visual=`<div class="silo-wrap">${siloSvg(p)}<div class="tank-nums">${rem!=null?`<span class="big">${fmt(rem)} <small>кг на складе</small></span>${dc.daysLeft!=null?`<span style="font-weight:600">Хватит на ${fmt(dc.daysLeft)} ${DAYSG(dc.daysLeft)}</span>`:''}`:`<span style="font-weight:600">Остаток неизвестен</span><span>Внесите замер склада</span>`}</div></div>`;
+  let tp='';
+  if(dc.daily!=null){
+    tp+=tpRow('Уходит в день',`${fmt(dc.daily,1)} <small>кг</small>`,`за ${fmt(dc.days)} ${DAYSG(dc.days)}`);
+    tp+=tpRow('Цена',`${fmt(dc.perKg,2)} <small>€/кг</small>`,'стоимость ÷ сожжённое');
+    tp+=tpRow('Затраты за период',eur(dc.cost),`${fmt(dc.used)} кг`);
+  } else if(dc.perKg!=null) tp+=tpRow('Цена',`${fmt(dc.perKg,2)} <small>€/кг</small>`,'средняя по поставкам');
+  const drows=[...D.deliveries].sort(byDate).map(x=>`<tr><td>${fd(x.d)}</td><td>${fmt(x.kg)}</td><td>${fmt(x.eur,2)}</td><td>${delBtn('dl:'+D.deliveries.indexOf(x),'поставку от '+fd(x.d))}</td></tr>`).reverse();
+  const crows=[...D.checks].sort(byDate).map(x=>`<tr><td>${fd(x.d)}</td><td>${fmt(x.kg)}</td><td>${delBtn('ck:'+D.checks.indexOf(x),'замер от '+fd(x.d))}</td></tr>`).reverse();
+  return `<header class="hero">${heatTop(t,cap>0?`склад ${fmt(cap)} кг`:'укажите объём склада ниже',visual)}
+    <section class="plate" aria-label="Замер склада"><form class="entry" id="f_ck">
+      ${heatNum('ck_kg','Сколько осталось, кг')}${field('d','Дата',`type="date" value="${today()}" required`)}<button class="btn full">${icon('plus')}Записать замер</button></form></section></header>
+  <div class="wrap">${tp?`<section class="tp" aria-label="Итоги">${tp}</section>`:`<p class="empty-hint">Нужны две поставки или два замера склада, чтобы появился расход.</p>`}
+  <section class="plate"><h2>Поставка</h2><form class="entry" id="f_dl">
+    ${field('dd','Дата',`type="date" value="${today()}" required`)}${heatNum('dl_kg','Килограммов')}${field('dl_eur','Сумма, €','type="text" inputmode="decimal" autocomplete="off"','full')}<button class="btn full">Записать поставку</button></form>
+    <p class="note mute">Без замеров расход между поставками считается по объёму предыдущей.</p></section>
+  <section class="plate"><h2>Поставки</h2>${table(['Дата','кг','€',heatDelCol],drows,'Пока пусто.')}</section>
+  <section class="plate"><h2>Замеры склада</h2>${table(['Дата','кг',heatDelCol],crows,'Пока пусто.')}</section>
+  ${heatSet(num('h_cap','Объём склада, кг',D.capacity),t,D)}</div>`;
+}
+function heatPelletsBind(D){
+  const t='pellets';
+  $('f_ck').onsubmit=e=>{e.preventDefault();const d=$('d').value,kg=parseNum($('ck_kg').value);
+    if(!d||kg==null||kg<0){fieldError('ck_kg','Введите, сколько килограммов осталось.');return;}
+    commit('Замер записан.',heatMut(t,s=>{s.checks=s.checks.filter(x=>x.d!==d);s.checks.push({d,kg});}),'ck_kg');};
+  $('f_dl').onsubmit=e=>{e.preventDefault();const d=$('dd').value,kg=parseNum($('dl_kg').value),eu=parseNum($('dl_eur').value)||0;
+    if(!d||!kg){fieldError('dl_kg','Введите, сколько килограммов привезли.');return;}
+    commit('Поставка записана.',heatMut(t,s=>{s.deliveries.push({d,kg,eur:eu});}),'dl_kg');};
+  delBind(k=>{const [w,i]=k.split(':'),L=w==='dl'?D.deliveries:D.checks,x=L[+i];return heatMut(t,s=>{const A=w==='dl'?s.deliveries:s.checks,n=A.findIndex(y=>JSON.stringify(y)===JSON.stringify(x));if(n>=0)A.splice(n,1);});},'Запись удалена.');
+  $('h_save').onclick=()=>{const p={capacity:numOr('h_cap',D.capacity),nk:$('h_nk').checked};commit('Сохранено.',heatMut(t,s=>Object.assign(s,p)));};
+}
+
+function heatAllocView(D){
+  const t='allocators',R=[...D.readings].sort(byDate),uc=unitsCalc(D.readings,D.statements),last=R[R.length-1];
+  const perDay=uc.periods.map(x=>x.units/x.days);
+  const visual=(perDay.length?finsHtml(perDay):'')+(last?`<p class="big">${fmt(last[1])} <small>единиц</small></p>`:`<p class="empty-hint">Показаний пока нет. Перепишите единицы с распределителей.</p>`);
+  let tp='';
+  if(uc.perDay!=null){tp+=tpRow('В день',`${fmt(uc.perDay,2)} <small>ед.</small>`,`за ${fmt(uc.days)} ${DAYSG(uc.days)}`);
+    tp+=tpRow('За год выйдет',`${fmt(uc.year)} <small>ед.</small>`,'по текущему темпу');
+    if(uc.price!=null) tp+=tpRow('Год обойдётся в',eur(uc.yearEur),`${fmt(uc.price,2)} € за единицу, из Abrechnung`);}
+  else if(uc.price!=null) tp+=tpRow('Цена единицы',`${fmt(uc.price,2)} <small>€</small>`,'из последней Abrechnung');
+  const rrows=R.map((x,i)=>`<tr><td>${fd(x[0])}</td><td>${fmt(x[1])}</td><td>${i?'+'+fmt(x[1]-R[i-1][1]):'—'}</td><td>${delBtn('rd:'+x[0],'показание от '+fd(x[0]))}</td></tr>`).reverse();
+  const srows=[...D.statements].sort(byDate).map(x=>`<tr><td>${fd(x.d)}</td><td>${fmt(x.units)}</td><td>${fmt(x.eur,2)}</td><td>${delBtn('st:'+D.statements.indexOf(x),'Abrechnung от '+fd(x.d))}</td></tr>`).reverse();
+  return `<header class="hero">${heatTop(t,'единицы, которые пересчитываются в евро по годовой Abrechnung',visual)}
+    <section class="plate" aria-label="Новое показание"><form class="entry" id="f_un">
+      ${heatNum('un_v','Единиц (сумма по всем радиаторам)',last?fmt(last[1]).replace(/\s/g,''):'')}${field('d','Дата',`type="date" value="${today()}" required`)}<button class="btn full">${icon('plus')}Добавить</button></form></section></header>
+  <div class="wrap">${tp?`<section class="tp" aria-label="Итоги">${tp}</section>`:`<p class="empty-hint">Нужны два показания и одна Abrechnung, чтобы появились расход и цена.</p>`}
+  <section class="plate"><h2>Abrechnung</h2><form class="entry" id="f_st">
+    ${field('st_f','Период с','type="date"')}${field('st_t','по','type="date"')}${heatNum('st_u','Единиц по счёту')}${heatNum('st_e','Сумма, €')}<button class="btn full">Записать счёт</button></form>
+    <p class="note mute">Цена единицы считается по последней Abrechnung: сумма ÷ единицы.</p></section>
+  <section class="plate"><h2>Показания</h2>${table(['Дата','Единиц','За период',heatDelCol],rrows,'Пока пусто.')}</section>
+  <section class="plate"><h2>Счета</h2>${table(['Дата','Единиц','€',heatDelCol],srows,'Пока пусто.')}</section>
+  ${heatSet('',t,D)}</div>`;
+}
+function heatAllocBind(D){
+  const t='allocators',R=D.readings;
+  $('f_un').onsubmit=e=>{e.preventDefault();const d=$('d').value,v=parseNum($('un_v').value);
+    if(!d||v==null){fieldError('un_v','Введите число единиц.');return;}
+    const before=R.filter(x=>pd(x[0])<pd(d)).sort((a,b)=>pd(a[0])-pd(b[0])).pop();
+    if(before&&v<before[1]){fieldError('un_v',`Меньше показания от ${fd(before[0])} (${fmt(before[1])}). Проверьте число.`);return;}
+    commit('Показание добавлено.',heatMut(t,s=>{s.readings=s.readings.filter(x=>x[0]!==d);s.readings.push([d,v]);}),'un_v');};
+  $('f_st').onsubmit=e=>{e.preventDefault();const f=$('st_f').value,to=$('st_t').value,u=parseNum($('st_u').value),eu=parseNum($('st_e').value);
+    if(!to||!u||u<=0||eu==null){fieldError('st_u','Укажите конец периода, единицы и сумму.');return;}
+    commit('Счёт записан.',heatMut(t,s=>{s.statements.push({d:to,periodFrom:f||'',periodTo:to,units:u,eur:eu});}),'st_u');};
+  delBind(k=>{const [w,i]=[k.slice(0,2),k.slice(3)];return heatMut(t,s=>{if(w==='rd')s.readings=s.readings.filter(x=>x[0]!==i);else{const x=D.statements[+i],n=s.statements.findIndex(y=>JSON.stringify(y)===JSON.stringify(x));if(n>=0)s.statements.splice(n,1);}});},'Запись удалена.');
+  $('h_save').onclick=()=>commit('Сохранено.',heatMut(t,s=>{s.nk=$('h_nk').checked;}));
+}
+function heatBind(t){
+  const D=heatDraft(t); heatSwitchBind();
+  if(D.engine==='delivery') heatPelletsBind(D); else if(D.engine==='units') heatAllocBind(D); else if(t==='heatpump') heatPumpBind(D); else heatMeterBind(D);
+}
+
+/* motion: the digits of counters flip through every value on the way (docs/heating-screens.md) */
+const _flipSeen={}, _pulseSeen={};
+function _heatPulse(t,v){const was=_pulseSeen[t];_pulseSeen[t]=v;return was!=null&&was!==v;}
+function flipDigits(key){
+  const cells=[...document.querySelectorAll('#view .odo span')]; if(!cells.length) return;
+  const target=cells.map(c=>+c.textContent), prev=_flipSeen[key]||[]; _flipSeen[key]=target;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  cells.forEach((c,i)=>{let cur=prev[i]??0; const to=target[i]; if(cur===to) return; c.textContent=cur;
+    const fast=((to-cur+10)%10)>5;
+    setTimeout(function step(){cur=(cur+1)%10; c.textContent=cur; c.classList.remove('flip'); void c.offsetWidth; c.classList.add('flip'); if(cur!==to) setTimeout(step,fast?45:70);},i*40);});
 }
 
 /* ---------- Платежи: Аренда / Nebenkosten ---------- */
@@ -650,7 +922,7 @@ function meterBind(id){
   }
 }
 function oilBind(){
-  const O=S.oil,c=oilCalc();
+  const O=S.oil,c=oilCalc(); heatSwitchBind();
   $('cm').oninput=()=>{fieldError('cm','');const v=parseNum($('cm').value);$('cmhint').textContent=v?`Это примерно ${fmt(c.toL(v))} л.`:'Введите сантиметры — здесь появится объём в литрах.';};
   $('f_lv').onsubmit=e=>{e.preventDefault();const d=$('d').value,cm=parseNum($('cm').value);
     if(!d||cm==null){fieldError('cm','Введите сантиметры по щупу.');return;}
@@ -789,7 +1061,7 @@ function delBind(fn,msg){
 const MOD_INFO=[
   ['power','Свет','Показания счётчика электричества, расход, прогноз и стоимость.'],
   ['water','Вода','Показания водосчётчика: расход и стоимость.'],
-  ['heating','Масло и отопление','Уровень в баке, заправки, сколько хватит.'],
+  ['heating','Отопление','Газ, масло, пеллеты и другие источники: показания, расход, сколько хватит.'],
   ['rent','Аренда','Платежи за жильё арендодателю.'],
   ['nk','Nebenkosten','Доплаты арендодателю за коммунальные услуги.'],
 ];
@@ -801,7 +1073,10 @@ const HOUSING_INFO=[
 const modOn=id=>!HEATING_V3||!Array.isArray(S.modules)||S.modules.includes(id);
 const needsSetup=()=>HEATING_V3&&!Array.isArray(S.modules);
 const MOD_OF_TAB={power:'power',water:'water',oil:'heating',rent:'rent',nk:'nk'};
-const tabAllowed=t=>t==='sum'||t==='setup'||t==='settings'||modOn(MOD_OF_TAB[t]);
+/* «Дом» (the cost summary) belongs to people who track housing expenses: it is hidden only after the answer «Нет, только счётчики». */
+const homeOn=()=>!HEATING_V3||!S.profile||S.profile.housing!=='none';
+const tabAllowed=t=>t==='sum'?homeOn():(t==='setup'||t==='settings'||modOn(MOD_OF_TAB[t]));
+const firstTab=()=>homeOn()?'sum':(['power','water','oil','rent','nk'].find(t=>tabAllowed(t))||'settings');
 function setupView(){
   const first=needsSetup(), on=m=>first?true:S.modules.includes(m);
   const h=(S.profile&&S.profile.housing)||'';
@@ -824,6 +1099,11 @@ function setupView(){
       <section class="plate" id="sec_mods"><h2>Что отслеживать</h2>
         ${MOD_INFO.map(([v,l,d])=>{
           const row=opt('checkbox','mod',v,l,d,on(v),`data-k="${v}"`);
+          if(v==='heating'){
+            const types=heatTypesOn();
+            const sub=`<div class="sub-heat">${HEAT_TYPES.map(([id,l])=>opt('checkbox','htype',id,l,HEAT_INFO[id],types.includes(id))).join('')}</div>`;
+            return `<div id="row_heating">${row}${fold('sub_heating',on('heating'),sub)}</div>`;
+          }
           return v==='rent'||v==='nk'?fold('row_'+v,rentOpen,row):`<div id="row_${v}">${row}</div>`;
         }).join('')}
       </section>
@@ -847,6 +1127,7 @@ function setupBind(){
     $('setup-err').hidden=true;
   };
   document.querySelectorAll('input[name=exp]').forEach(r=>r.onchange=sync);
+  box('heating').onchange=()=>openFold($('sub_heating'),box('heating').checked);
   document.querySelectorAll('input[name=housing]').forEach(r=>r.onchange=()=>{
     for(const id of ['rent','nk']) box(id).checked=r.value==='rent';     // a first guess; can be changed
     sync();
@@ -864,17 +1145,20 @@ function setupBind(){
     if(exp==='yes'&&!hs) return fail('Выберите тип жилья.',$('plate_housing'));
     const mods=MOD_INFO.map(m=>m[0]).filter(id=>{const f=$('row_'+id);return f.dataset.open!=='false'&&box(id).checked;});
     if(!mods.length) return fail('Выберите хотя бы один раздел.',$('sec_mods'));
+    const htypes=HEAT_TYPES.map(t=>t[0]).filter(id=>document.querySelector(`input[name=htype][value=${id}]`).checked);
+    if(mods.includes('heating')&&!htypes.length) return fail('Выберите хотя бы один тип отопления.',$('sub_heating'));
     const housing=exp==='no'?'none':exp==='yes'?hs:'';
-    tab='sum'; location.hash='sum';
+    tab='sum'; location.hash='sum';                    // render() moves on to the first tab that exists
     commit(first?'Готово. Всё настроено.':'Настройки сохранены.',()=>{
       S.modules=mods; S.profile=S.profile||{housing:'',showHouse:false}; S.profile.housing=housing;
+      if(htypes.length) S.profile.heatTypes=htypes;
     });
   };
 }
 
 /* ---------- settings: re-open the configuration, account ---------- */
 function settingsView(){
-  const mods=MOD_INFO.filter(([id])=>modOn(id)).map(m=>m[1]);
+  const mods=MOD_INFO.filter(([id])=>modOn(id)).map(([id,l])=>id==='heating'&&HEATING_V3?`${l} (${heatTypesOn().map(heatLabel).join(', ')})`:l);
   const h=(S.profile&&S.profile.housing)||'';
   const hl=h==='none'?'Без расходов на жильё':((HOUSING_INFO.find(x=>x[0]===h)||[])[1]||'');
   const track=HEATING_V3?`<section class="plate"><h2>Что отслеживать</h2>
@@ -884,19 +1168,19 @@ function settingsView(){
   const acct=isLocal()
     ? `<section class="plate"><h2>Аккаунт</h2><p class="note">Вы работаете без аккаунта: данные хранятся только в этом браузере. Если очистить данные сайта или сменить устройство, они пропадут. Создайте аккаунт — всё, что внесено, перенесётся на сервер.</p><p><button class="btn" id="logout">Создать аккаунт или войти</button></p></section>`
     : `<section class="plate"><h2>Аккаунт</h2><p><button class="btn" id="logout">Выйти</button></p></section>`;
-  return `<header class="hero"><div class="title"><h1>Настройки</h1></div><p class="note"><a class="link" href="#sum">← Назад к дому</a></p></header>
+  return `<header class="hero"><div class="title"><h1>Настройки</h1></div><p class="note"><a class="link" href="#${firstTab()}">← Назад</a></p></header>
   <div class="wrap">${track}${acct}</div>`;
 }
 function settingsBind(){ if($('logout')) $('logout').onclick=logout; }
-const NAV=[['sum','Дом','n-sum'],['power','Свет','n-power'],['water','Вода','n-water'],['oil','Масло','n-oil'],['rent','Платежи','n-pay']];
+const NAV=[['sum','Дом','n-sum'],['power','Свет','n-power'],['water','Вода','n-water'],['oil','Отопление','n-oil'],['rent','Платежи','n-pay']];
 const TABS=[['sum'],['power'],['water'],['oil'],['rent'],['nk'],['setup'],['settings']];
 function render(){
   norm();
   if(needsSetup()) tab='setup';                       // a new account chooses what to track first
-  if(!TABS.some(t=>t[0]===tab)||!tabAllowed(tab)) tab='sum';
-  document.body.dataset.w=tab==='setup'||tab==='settings'?'sum':tab;
+  if(!TABS.some(t=>t[0]===tab)||!tabAllowed(tab)){ tab=firstTab(); try{ if(location.hash.slice(1)!==tab) history.replaceState(null,'','#'+tab); }catch(e){} }
+  document.body.dataset.w=tab==='setup'||tab==='settings'?'sum':(tab==='oil'?curHeat():tab);
   const navActive = tab==='nk'?'rent':tab;
-  const navItems = tab==='setup'&&needsSetup() ? [] : NAV.filter(([id])=>id==='sum'||(id==='rent'?(modOn('rent')||modOn('nk')):modOn(MOD_OF_TAB[id])))
+  const navItems = tab==='setup'&&needsSetup() ? [] : NAV.filter(([id])=>id==='sum'?homeOn():(id==='rent'?(modOn('rent')||modOn('nk')):modOn(MOD_OF_TAB[id])))
     .map(([id,l,cls])=>id==='rent'&&!modOn('rent')?['nk',l,cls]:[id,l,cls]);
   $('tabs').style.cssText=`grid-template-columns:repeat(${Math.max(navItems.length,1)},1fr)`;
   $('tabs').innerHTML=navItems.map(([id,l,cls])=>`<a href="#${id}" class="${cls}" ${id===navActive||(id==='nk'&&navActive==='rent')?'aria-current="page"':''}><span class="sw" aria-hidden="true"></span>${l}</a>`).join('');
@@ -906,8 +1190,10 @@ function render(){
   else if(tab==='settings'){$('view').innerHTML=settingsView();settingsBind();}
   else if(tab==='sum'){$('view').innerHTML=summaryView();summaryBind();}
   else if(tab==='rent'||tab==='nk'){$('view').innerHTML=payView(tab);payBind(tab);}
+  else if(tab==='oil'&&curHeat()!=='oil'&&HEATING_V3){$('view').innerHTML=heatView(curHeat());heatBind(curHeat());}
   else if(tab==='oil'){$('view').innerHTML=oilView();oilBind();}
   else {$('view').innerHTML=meterView(tab);meterBind(tab);}
+  flipDigits(tab+heatType);
   if(!(tab==='setup'&&needsSetup())&&tab!=='settings') $('view').insertAdjacentHTML('afterbegin',`<a class="gear" href="#settings" aria-label="Настройки">${icon('sliders')}</a>`);
   if(lastFocus&&$(lastFocus)){const sec=$(lastFocus).closest('section');if(sec){sec.tabIndex=-1;sec.focus({preventScroll:true});}} lastFocus=null;
 }

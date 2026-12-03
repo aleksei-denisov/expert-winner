@@ -42,11 +42,14 @@ val MODULE_IDS = listOf("power", "water", "heating", "rent", "nk")
 /**
  * [housing]: "" = not chosen yet, "none" = no housing expenses (meters only), "rent", "own" (no payments) or "mortgage".
  * [showHouse]: draw the house on the summary screen (off by default).
+ * [heatTypes]: heating types the person uses, ids from the web list (oil, gas, pellets, heatpump, district,
+ * allocators, other). Null = not chosen yet. Kept here so that saving from the phone does not drop it.
  */
 @Serializable
 data class Profile(
     val housing: String = "",
     val showHouse: Boolean = false,
+    val heatTypes: List<String>? = null,
 )
 
 /**
