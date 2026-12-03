@@ -240,7 +240,7 @@ body[data-w="other"]{--c:#8A8F98;--on:#111;--tint:#ECEDEE;--dbar:#5E646D}
 .sub-heat{padding:0 0 6px 38px}.sub-heat .opt{padding:9px 6px}
 .demo-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:transparent;color:var(--ink);border:2px dashed currentColor;border-radius:14px;padding:10px 60px 10px 14px;margin:0 0 16px;font-size:.92em}
 .demo-bar .btn{min-height:40px;padding:0 16px}
-.heat-switch{max-width:100%;overflow-x:auto}.odo{perspective:300px}.odo span{transform-origin:50% 0}.odo span.flip{animation:flap .16s cubic-bezier(.55,0,1,.45)}
+.heat-switch{max-width:100%;overflow-x:auto}.heat-switch a{white-space:nowrap}.odo{perspective:300px}.odo span{transform-origin:50% 0}.odo span.flip{animation:flap .16s cubic-bezier(.55,0,1,.45)}
 @keyframes flap{from{transform:rotateX(-80deg);filter:brightness(.6)}to{transform:none;filter:none}}
 .odo b.sep{color:#fff;font:600 32px/1 var(--display);align-self:center;width:10px;text-align:center}
 .odo span.dec{background:linear-gradient(var(--c) 0 47%,#0B2233 47% 53%,var(--c) 53%);color:var(--on)}
@@ -553,10 +553,10 @@ function oilView(){
   <header class="hero">
     <div class="title"><h1>Масло</h1><span>бак ${fmt(O.tankL)} л</span></div>
     ${HEATING_V3?heatSwitch():''}
-    ${c.nowL!=null?`<div class="tank-wrap"><div class="tank" role="img" aria-label="Бак заполнен примерно на ${fmt(pct)}%"><i style="height:${pct}%"></i></div>
-      <div class="tank-nums"><span class="big">${fmt(c.nowL)} <small>л</small></span><span style="font-weight:600">примерно, ${fmt(pct)}% бака</span><span>замер ${longDate(c.nowD)}</span>
-      ${c.daysLeft!=null?`<span style="font-weight:600">${c.daysLeft<45?'Пора заказывать: ':'Хватит на '}${fmt(c.daysLeft)} ${DAYSG(c.daysLeft)}</span>`:''}</div></div>`
-      :`<p class="empty-hint">Замеров пока нет. Опустите щуп и запишите, на скольких сантиметрах масло.</p>`}
+    <div class="tank-wrap"><div class="tank" role="img" aria-label="${c.nowL!=null?`Бак заполнен примерно на ${fmt(pct)}%`:'Бак пуст: замеров пока нет'}"><i style="height:${pct}%"></i></div>
+      <div class="tank-nums">${c.nowL!=null?`<span class="big">${fmt(c.nowL)} <small>л</small></span><span style="font-weight:600">примерно, ${fmt(pct)}% бака</span><span>замер ${longDate(c.nowD)}</span>
+      ${c.daysLeft!=null?`<span style="font-weight:600">${c.daysLeft<45?'Пора заказывать: ':'Хватит на '}${fmt(c.daysLeft)} ${DAYSG(c.daysLeft)}</span>`:''}`
+      :`<span class="big">0 <small>л</small></span><span>Замеров пока нет. Опустите щуп и запишите, на скольких сантиметрах масло.</span>`}</div></div>
     <section class="plate" aria-label="Замер щупом">
       <form class="entry" id="f_lv">
         ${field('d','Дата замера',`type="date" value="${today()}" required`)}
@@ -596,7 +596,7 @@ function oilView(){
 const HEAT_TYPES=[['oil','Масло'],['gas','Газ'],['pellets','Пеллеты'],['heatpump','Тепловой насос'],['district','Центральное'],['allocators','Радиаторы'],['other','Другое']];
 const HEAT_DEF={gas:{engine:'meter',unit:'м³',kwh:10.5},district:{engine:'meter',unit:'кВт·ч',kwh:1},other:{engine:'meter',unit:'ед.',kwh:1},
   heatpump:{engine:'meter',unit:'кВт·ч',kwh:1},pellets:{engine:'delivery',unit:'кг',kwh:4.8,capacity:1000},allocators:{engine:'units',unit:'ед.',kwh:0}};
-let heatType='oil';
+let heatType='oil', heatScroll=null;
 const heatLabel=t=>(HEAT_TYPES.find(x=>x[0]===t)||[])[1]||t;
 const heatSrc=t=>((S.heating||{}).sources||[]).find(x=>x.id===t);
 const heatDraft=t=>heatSrc(t)||{id:t,type:t,engine:HEAT_DEF[t].engine,name:heatLabel(t),nk:false,kwhPerUnit:HEAT_DEF[t].kwh,unit:HEAT_DEF[t].unit,price:0,priceUnit:'eur',
@@ -647,7 +647,7 @@ function heatSwitch(){
   const chip=([id,l])=>`<a href="#oil" data-ht="${id}" ${id===cur?'aria-current="page"':''}>${l}</a>`;
   return `<nav class="switch heat-switch" aria-label="Источник отопления">${HEAT_TYPES.filter(([id])=>list.includes(id)).map(chip).join('')}</nav>`;
 }
-function heatSwitchBind(){ $('view').querySelectorAll('[data-ht]').forEach(a=>a.onclick=e=>{e.preventDefault();heatType=a.dataset.ht;render();window.scrollTo(0,0);}); }
+function heatSwitchBind(){ $('view').querySelectorAll('[data-ht]').forEach(a=>a.onclick=e=>{e.preventDefault();const nav=a.closest('.heat-switch'); heatScroll=nav?nav.scrollLeft:null; heatType=a.dataset.ht;render();window.scrollTo(0,0);}); }
 
 /* visuals */
 function drum(value,unit){
@@ -687,7 +687,7 @@ function heatMeterView(D){
   let visual='';
   if(t==='gas') visual=(last?drum(last[1],u):drum(0,u))+(c.months.length?`<p class="since">${fmt(monthQty,1)} ${u} за месяц, примерно ${fmt(monthQty*kwh)} кВт·ч</p>`:'');
   else if(t==='district') visual=`<p class="big">${fmt(monthQty*kwh)} <small>кВт·ч за месяц</small></p>`+pipeSvg(_heatPulse(t,last?last[1]:0));
-  else visual=last?odometer(last[1],u):'';
+  else visual=odometer(last?last[1]:0,u);
   visual+=last?`<p class="since">${since}</p>`:`<p class="empty-hint">Показаний пока нет. Перепишите число со счётчика.</p>`;
   let tp='';
   if(c.months.length){
@@ -783,7 +783,7 @@ function heatPelletsBind(D){
 function heatAllocView(D){
   const t='allocators',R=[...D.readings].sort(byDate),uc=unitsCalc(D.readings,D.statements),last=R[R.length-1];
   const perDay=uc.periods.map(x=>x.units/x.days);
-  const visual=(perDay.length?finsHtml(perDay):'')+(last?`<p class="big">${fmt(last[1])} <small>единиц</small></p>`:`<p class="empty-hint">Показаний пока нет. Перепишите единицы с распределителей.</p>`);
+  const visual=finsHtml(perDay.length?perDay:[0,0,0,0])+`<p class="big">${fmt(last?last[1]:0)} <small>единиц</small></p>`+(last?'':`<p class="empty-hint">Показаний пока нет. Перепишите единицы с распределителей.</p>`);
   let tp='';
   if(uc.perDay!=null){tp+=tpRow('В день',`${fmt(uc.perDay,2)} <small>ед.</small>`,`за ${fmt(uc.days)} ${DAYSG(uc.days)}`);
     tp+=tpRow('За год выйдет',`${fmt(uc.year)} <small>ед.</small>`,'по текущему темпу');
@@ -1200,6 +1200,7 @@ function render(){
   flipDigits(tab+heatType);
   if(!(tab==='setup'&&needsSetup())&&tab!=='settings') $('view').insertAdjacentHTML('afterbegin',`<a class="gear" href="#settings" aria-label="Настройки">${icon('sliders')}</a>`);
   if(DEMO){ $('view').insertAdjacentHTML('afterbegin',`<div class="demo-bar" role="status"><span>Демо-аккаунт: примерные данные, на сервер ничего не уходит.</span><button class="btn ghost" id="demoExit">Выйти из демо</button></div>`); $('demoExit').onclick=exitDemo; }
+  if(heatScroll!=null){const hs=document.querySelector('.heat-switch'); if(hs) hs.scrollLeft=heatScroll; heatScroll=null;}
   if(lastFocus&&$(lastFocus)){const sec=$(lastFocus).closest('section');if(sec){sec.tabIndex=-1;sec.focus({preventScroll:true});}} lastFocus=null;
 }
 
