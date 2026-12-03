@@ -237,8 +237,8 @@ body[data-w="other"]{--c:#8A8F98;--on:#111;--tint:#ECEDEE;--dbar:#5E646D}
   body[data-w="gas"]{--c:#1B2F3F;--on:#F2F2F2;--dbar:#7EC8F0}body[data-w="pellets"]{--c:#35291A;--on:#F2F2F2;--dbar:#D9B27C}
   body[data-w="heatpump"]{--c:#2A2554;--on:#F2F2F2;--dbar:#A79BF0}body[data-w="district"]{--c:#3A1424;--on:#F2F2F2;--dbar:#F07AA8}
   body[data-w="allocators"]{--c:#3A1B18;--on:#F2F2F2;--dbar:#F08A7E}body[data-w="other"]{--c:#23282C;--on:#F2F2F2;--dbar:#A8B2BA}}
-.heat-switch{max-width:100%;overflow-x:auto}.addsrc{margin:0 0 18px}.addsrc summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
-.odo{perspective:300px}.odo span{transform-origin:50% 0}.odo span.flip{animation:flap .16s cubic-bezier(.55,0,1,.45)}
+.sub-heat{padding:0 0 6px 38px}.sub-heat .opt{padding:9px 6px}
+.heat-switch{max-width:100%;overflow-x:auto}.odo{perspective:300px}.odo span{transform-origin:50% 0}.odo span.flip{animation:flap .16s cubic-bezier(.55,0,1,.45)}
 @keyframes flap{from{transform:rotateX(-80deg);filter:brightness(.6)}to{transform:none;filter:none}}
 .odo b.sep{color:#fff;font:600 32px/1 var(--display);align-self:center;width:10px;text-align:center}
 .odo span.dec{background:linear-gradient(var(--c) 0 47%,#0B2233 47% 53%,var(--c) 53%);color:var(--on)}
@@ -628,12 +628,22 @@ function unitsCalc(rd,st){
   return {price,periods,used,days:span,perDay,cost:price!=null?used*price:null,year,yearEur:year!=null&&price!=null?year*price:null};
 }
 
+/* Which heating types the person uses (S.profile.heatTypes, set in «Что отслеживать»).
+   Without the list: the types that already have a source, or oil. Data of an unselected type is kept, only hidden. */
+function heatTypesOn(){
+  const p=S.profile&&S.profile.heatTypes;
+  if(Array.isArray(p)&&p.length) return HEAT_TYPES.map(t=>t[0]).filter(id=>p.includes(id));
+  const ids=((S.heating||{}).sources||[]).map(x=>x.id);
+  return ids.length?HEAT_TYPES.map(t=>t[0]).filter(id=>ids.includes(id)):['oil'];
+}
+function curHeat(){ const l=heatTypesOn(); if(!l.includes(heatType)) heatType=l[0]; return heatType; }
+const HEAT_INFO={oil:'Бак, заправки, уровень в баке',gas:'Газовый счётчик, тариф, сколько хватит',pellets:'Поставки, склад, расход',
+  heatpump:'Электричество и тепло, коэффициент JAZ',district:'Центральное отопление по счётчику тепла',allocators:'Радиаторные распределители и счёт',other:'Любой другой источник по показаниям'};
+
 function heatSwitch(){
-  const have=new Set(['oil',...(((S.heating||{}).sources)||[]).map(x=>x.id)]); have.add(heatType);
-  const chip=([id,l])=>`<a href="#oil" data-ht="${id}" ${id===heatType?'aria-current="page"':''}>${l}</a>`;
-  const rest=HEAT_TYPES.filter(([id])=>!have.has(id));
-  return `<nav class="switch heat-switch" aria-label="Источник отопления">${HEAT_TYPES.filter(([id])=>have.has(id)).map(chip).join('')}</nav>`
-    +(rest.length?`<details class="addsrc"><summary>Добавить источник</summary><nav class="switch heat-switch">${rest.map(chip).join('')}</nav></details>`:'');
+  const list=heatTypesOn(), cur=curHeat();
+  const chip=([id,l])=>`<a href="#oil" data-ht="${id}" ${id===cur?'aria-current="page"':''}>${l}</a>`;
+  return `<nav class="switch heat-switch" aria-label="Источник отопления">${HEAT_TYPES.filter(([id])=>list.includes(id)).map(chip).join('')}</nav>`;
 }
 function heatSwitchBind(){ $('view').querySelectorAll('[data-ht]').forEach(a=>a.onclick=e=>{e.preventDefault();heatType=a.dataset.ht;render();window.scrollTo(0,0);}); }
 
@@ -1051,7 +1061,7 @@ function delBind(fn,msg){
 const MOD_INFO=[
   ['power','Свет','Показания счётчика электричества, расход, прогноз и стоимость.'],
   ['water','Вода','Показания водосчётчика: расход и стоимость.'],
-  ['heating','Масло и отопление','Уровень в баке, заправки, сколько хватит.'],
+  ['heating','Отопление','Газ, масло, пеллеты и другие источники: показания, расход, сколько хватит.'],
   ['rent','Аренда','Платежи за жильё арендодателю.'],
   ['nk','Nebenkosten','Доплаты арендодателю за коммунальные услуги.'],
 ];
@@ -1089,6 +1099,11 @@ function setupView(){
       <section class="plate" id="sec_mods"><h2>Что отслеживать</h2>
         ${MOD_INFO.map(([v,l,d])=>{
           const row=opt('checkbox','mod',v,l,d,on(v),`data-k="${v}"`);
+          if(v==='heating'){
+            const types=heatTypesOn();
+            const sub=`<div class="sub-heat">${HEAT_TYPES.map(([id,l])=>opt('checkbox','htype',id,l,HEAT_INFO[id],types.includes(id))).join('')}</div>`;
+            return `<div id="row_heating">${row}${fold('sub_heating',on('heating'),sub)}</div>`;
+          }
           return v==='rent'||v==='nk'?fold('row_'+v,rentOpen,row):`<div id="row_${v}">${row}</div>`;
         }).join('')}
       </section>
@@ -1112,6 +1127,7 @@ function setupBind(){
     $('setup-err').hidden=true;
   };
   document.querySelectorAll('input[name=exp]').forEach(r=>r.onchange=sync);
+  box('heating').onchange=()=>openFold($('sub_heating'),box('heating').checked);
   document.querySelectorAll('input[name=housing]').forEach(r=>r.onchange=()=>{
     for(const id of ['rent','nk']) box(id).checked=r.value==='rent';     // a first guess; can be changed
     sync();
@@ -1129,17 +1145,20 @@ function setupBind(){
     if(exp==='yes'&&!hs) return fail('Выберите тип жилья.',$('plate_housing'));
     const mods=MOD_INFO.map(m=>m[0]).filter(id=>{const f=$('row_'+id);return f.dataset.open!=='false'&&box(id).checked;});
     if(!mods.length) return fail('Выберите хотя бы один раздел.',$('sec_mods'));
+    const htypes=HEAT_TYPES.map(t=>t[0]).filter(id=>document.querySelector(`input[name=htype][value=${id}]`).checked);
+    if(mods.includes('heating')&&!htypes.length) return fail('Выберите хотя бы один тип отопления.',$('sub_heating'));
     const housing=exp==='no'?'none':exp==='yes'?hs:'';
     tab='sum'; location.hash='sum';                    // render() moves on to the first tab that exists
     commit(first?'Готово. Всё настроено.':'Настройки сохранены.',()=>{
       S.modules=mods; S.profile=S.profile||{housing:'',showHouse:false}; S.profile.housing=housing;
+      if(htypes.length) S.profile.heatTypes=htypes;
     });
   };
 }
 
 /* ---------- settings: re-open the configuration, account ---------- */
 function settingsView(){
-  const mods=MOD_INFO.filter(([id])=>modOn(id)).map(m=>m[1]);
+  const mods=MOD_INFO.filter(([id])=>modOn(id)).map(([id,l])=>id==='heating'&&HEATING_V3?`${l} (${heatTypesOn().map(heatLabel).join(', ')})`:l);
   const h=(S.profile&&S.profile.housing)||'';
   const hl=h==='none'?'Без расходов на жильё':((HOUSING_INFO.find(x=>x[0]===h)||[])[1]||'');
   const track=HEATING_V3?`<section class="plate"><h2>Что отслеживать</h2>
@@ -1159,7 +1178,7 @@ function render(){
   norm();
   if(needsSetup()) tab='setup';                       // a new account chooses what to track first
   if(!TABS.some(t=>t[0]===tab)||!tabAllowed(tab)){ tab=firstTab(); try{ if(location.hash.slice(1)!==tab) history.replaceState(null,'','#'+tab); }catch(e){} }
-  document.body.dataset.w=tab==='setup'||tab==='settings'?'sum':(tab==='oil'?heatType:tab);
+  document.body.dataset.w=tab==='setup'||tab==='settings'?'sum':(tab==='oil'?curHeat():tab);
   const navActive = tab==='nk'?'rent':tab;
   const navItems = tab==='setup'&&needsSetup() ? [] : NAV.filter(([id])=>id==='sum'?homeOn():(id==='rent'?(modOn('rent')||modOn('nk')):modOn(MOD_OF_TAB[id])))
     .map(([id,l,cls])=>id==='rent'&&!modOn('rent')?['nk',l,cls]:[id,l,cls]);
@@ -1171,7 +1190,7 @@ function render(){
   else if(tab==='settings'){$('view').innerHTML=settingsView();settingsBind();}
   else if(tab==='sum'){$('view').innerHTML=summaryView();summaryBind();}
   else if(tab==='rent'||tab==='nk'){$('view').innerHTML=payView(tab);payBind(tab);}
-  else if(tab==='oil'&&heatType!=='oil'&&HEATING_V3){$('view').innerHTML=heatView(heatType);heatBind(heatType);}
+  else if(tab==='oil'&&curHeat()!=='oil'&&HEATING_V3){$('view').innerHTML=heatView(curHeat());heatBind(curHeat());}
   else if(tab==='oil'){$('view').innerHTML=oilView();oilBind();}
   else {$('view').innerHTML=meterView(tab);meterBind(tab);}
   flipDigits(tab+heatType);

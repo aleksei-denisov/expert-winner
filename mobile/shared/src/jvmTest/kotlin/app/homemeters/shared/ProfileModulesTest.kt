@@ -59,6 +59,12 @@ class ProfileModulesTest {
         assertEquals("own", decoded.profile.housing)
     }
 
+    @Test fun heatTypesSurviveASave() {
+        val chosen = existing.copy(modules = listOf("heating"), profile = Profile(housing = "own", heatTypes = listOf("gas", "pellets")))
+        val decoded = decodeHomeState(chosen.toWire(heatingV3 = true).toString())
+        assertEquals(listOf("gas", "pellets"), decoded.profile.heatTypes)
+    }
+
     @Test fun contractsAndMortgageRoundTrip() {
         val s = HomeState(
             profile = Profile(housing = "mortgage", showHouse = true),
