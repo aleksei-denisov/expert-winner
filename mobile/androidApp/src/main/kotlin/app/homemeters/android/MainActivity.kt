@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
 fun HomeMetersApp(model: AppModel) {
     val dark = appDark(model.themeMode)
     val loggedIn = model.loggedIn
-    val section = model.section
+    val section = model.effectiveSection
     // First run: ask what heats the home. Not while loading, so existing oil users are not asked.
     // The module/housing setup (format v3 only) comes first; the heating question follows only if heating is on.
     val needsSetup = loggedIn && !model.demo && !model.loading && (model.needsSetup || model.showSetup)

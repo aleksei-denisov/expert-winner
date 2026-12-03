@@ -801,7 +801,10 @@ const HOUSING_INFO=[
 const modOn=id=>!HEATING_V3||!Array.isArray(S.modules)||S.modules.includes(id);
 const needsSetup=()=>HEATING_V3&&!Array.isArray(S.modules);
 const MOD_OF_TAB={power:'power',water:'water',oil:'heating',rent:'rent',nk:'nk'};
-const tabAllowed=t=>t==='sum'||t==='setup'||t==='settings'||modOn(MOD_OF_TAB[t]);
+/* «Дом» (the cost summary) belongs to people who track housing expenses: it is hidden only after the answer «Нет, только счётчики». */
+const homeOn=()=>!HEATING_V3||!S.profile||S.profile.housing!=='none';
+const tabAllowed=t=>t==='sum'?homeOn():(t==='setup'||t==='settings'||modOn(MOD_OF_TAB[t]));
+const firstTab=()=>homeOn()?'sum':(['power','water','oil','rent','nk'].find(t=>tabAllowed(t))||'settings');
 function setupView(){
   const first=needsSetup(), on=m=>first?true:S.modules.includes(m);
   const h=(S.profile&&S.profile.housing)||'';
@@ -865,7 +868,7 @@ function setupBind(){
     const mods=MOD_INFO.map(m=>m[0]).filter(id=>{const f=$('row_'+id);return f.dataset.open!=='false'&&box(id).checked;});
     if(!mods.length) return fail('Выберите хотя бы один раздел.',$('sec_mods'));
     const housing=exp==='no'?'none':exp==='yes'?hs:'';
-    tab='sum'; location.hash='sum';
+    tab='sum'; location.hash='sum';                    // render() moves on to the first tab that exists
     commit(first?'Готово. Всё настроено.':'Настройки сохранены.',()=>{
       S.modules=mods; S.profile=S.profile||{housing:'',showHouse:false}; S.profile.housing=housing;
     });
@@ -884,7 +887,7 @@ function settingsView(){
   const acct=isLocal()
     ? `<section class="plate"><h2>Аккаунт</h2><p class="note">Вы работаете без аккаунта: данные хранятся только в этом браузере. Если очистить данные сайта или сменить устройство, они пропадут. Создайте аккаунт — всё, что внесено, перенесётся на сервер.</p><p><button class="btn" id="logout">Создать аккаунт или войти</button></p></section>`
     : `<section class="plate"><h2>Аккаунт</h2><p><button class="btn" id="logout">Выйти</button></p></section>`;
-  return `<header class="hero"><div class="title"><h1>Настройки</h1></div><p class="note"><a class="link" href="#sum">← Назад к дому</a></p></header>
+  return `<header class="hero"><div class="title"><h1>Настройки</h1></div><p class="note"><a class="link" href="#${firstTab()}">← Назад</a></p></header>
   <div class="wrap">${track}${acct}</div>`;
 }
 function settingsBind(){ if($('logout')) $('logout').onclick=logout; }
@@ -893,10 +896,10 @@ const TABS=[['sum'],['power'],['water'],['oil'],['rent'],['nk'],['setup'],['sett
 function render(){
   norm();
   if(needsSetup()) tab='setup';                       // a new account chooses what to track first
-  if(!TABS.some(t=>t[0]===tab)||!tabAllowed(tab)) tab='sum';
+  if(!TABS.some(t=>t[0]===tab)||!tabAllowed(tab)){ tab=firstTab(); try{ if(location.hash.slice(1)!==tab) history.replaceState(null,'','#'+tab); }catch(e){} }
   document.body.dataset.w=tab==='setup'||tab==='settings'?'sum':tab;
   const navActive = tab==='nk'?'rent':tab;
-  const navItems = tab==='setup'&&needsSetup() ? [] : NAV.filter(([id])=>id==='sum'||(id==='rent'?(modOn('rent')||modOn('nk')):modOn(MOD_OF_TAB[id])))
+  const navItems = tab==='setup'&&needsSetup() ? [] : NAV.filter(([id])=>id==='sum'?homeOn():(id==='rent'?(modOn('rent')||modOn('nk')):modOn(MOD_OF_TAB[id])))
     .map(([id,l,cls])=>id==='rent'&&!modOn('rent')?['nk',l,cls]:[id,l,cls]);
   $('tabs').style.cssText=`grid-template-columns:repeat(${Math.max(navItems.length,1)},1fr)`;
   $('tabs').innerHTML=navItems.map(([id,l,cls])=>`<a href="#${id}" class="${cls}" ${id===navActive||(id==='nk'&&navActive==='rent')?'aria-current="page"':''}><span class="sw" aria-hidden="true"></span>${l}</a>`).join('');

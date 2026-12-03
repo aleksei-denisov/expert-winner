@@ -49,10 +49,11 @@ fun BottomNav(model: AppModel, dark: Boolean) {
             Section.WATER -> model.moduleOn("water")
             Section.OIL -> model.moduleOn("heating")
             Section.RENT -> model.moduleOn("rent") || model.moduleOn("nk")
-            else -> true
+            else -> model.homeOn
         }
     }
-    val active = if (model.section == Section.NK) Section.RENT else model.section
+    val shown = model.effectiveSection
+    val active = if (shown == Section.NK) Section.RENT else shown
     Row(
         Modifier
             .fillMaxWidth()

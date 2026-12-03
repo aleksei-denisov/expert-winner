@@ -148,6 +148,23 @@ class AppModel(
 
     fun moduleOn(id: String): Boolean = !setupEnabled || id in effectiveModules()
 
+    /** «Дом» (the cost summary) is for people who track housing expenses; hidden only after «Нет, только счётчики». */
+    val homeOn: Boolean get() = !setupEnabled || stateNow.profile.housing != "none"
+
+    private fun sectionOn(s: app.homemeters.android.ui.Section): Boolean = when (s) {
+        app.homemeters.android.ui.Section.SUM -> homeOn
+        app.homemeters.android.ui.Section.POWER -> moduleOn("power")
+        app.homemeters.android.ui.Section.WATER -> moduleOn("water")
+        app.homemeters.android.ui.Section.OIL -> moduleOn("heating")
+        app.homemeters.android.ui.Section.RENT -> moduleOn("rent")
+        app.homemeters.android.ui.Section.NK -> moduleOn("nk")
+    }
+
+    /** The section to show: the chosen one, or the first that exists when it was switched off. */
+    val effectiveSection: app.homemeters.android.ui.Section
+        get() = if (sectionOn(section)) section
+        else app.homemeters.android.ui.Section.entries.firstOrNull { sectionOn(it) } ?: app.homemeters.android.ui.Section.SUM
+
     /** Answers the setup screen starts from. */
     data class SetupStart(val exp: String, val housing: String, val modules: Set<String>)
 
