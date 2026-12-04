@@ -24,6 +24,8 @@ data class MonthBucket(
     val partial: Boolean,
     val cost: Double? = null,
     val norm: Double? = null,
+    /** Cost of the whole month for the forecast month. */
+    val fcCost: Double? = null,
 )
 
 class MonthAcc(val key: Int) {
@@ -89,6 +91,10 @@ data class MeterCalc(
     val costTotal: Double? = null,
     val yearCost: Double? = null,
     val paid: Double? = null,
+    /** Tariff and Abschlag in force today. */
+    val price: Double = 0.0,
+    val base: Double = 0.0,
+    val abs: Double = 0.0,
 )
 
 // function meterCalc(M){
@@ -107,17 +113,22 @@ data class MeterCalc(
 //   out.paid=M.abs*out.days/30.4375;
 //   return out;
 // }
-fun meterCalc(M: Meter): MeterCalc {
+fun meterCalc(M: Meter, today: String = Dates.today()): MeterCalc {
     val r = M.readings.sortedBy { Dates.parseUtc(it.date) }
-    val ppu = if (M.priceUnit == "ct") M.price / 100 else M.price
-    if (r.size < 2) return MeterCalc(r, ppu, emptyList())
+    val now = Dates.parseUtc(today)
+    val current = M.tariffOn(now)
+    val abs = M.absOn(now)
+    fun perUnit(price: Double) = if (M.priceUnit == "ct") price / 100 else price
+    val ppu = perUnit(current.price)
+    val empty = MeterCalc(r, ppu, emptyList(), price = current.price, base = current.base, abs = abs)
+    if (r.size < 2) return empty
     val segs = mutableListOf<Seg>()
     for (i in 1 until r.size) {
         val t0 = Dates.parseUtc(r[i - 1].date)
         val t1 = Dates.parseUtc(r[i].date)
         if (t1 > t0) segs.add(Seg(t0, t1, (r[i].value - r[i - 1].value) / ((t1 - t0).toDouble() / Dates.DAY_MS)))
     }
-    if (segs.isEmpty()) return MeterCalc(r, ppu, emptyList())
+    if (segs.isEmpty()) return empty
     val t0 = segs.first().t0
     val t1 = segs.last().t1
     val days = (t1 - t0).toDouble() / Dates.DAY_MS
@@ -125,11 +136,50 @@ fun meterCalc(M: Meter): MeterCalc {
     val daily = used / days
     val year = daily * 365
     val lastRate = segs.last().rate
-    val months = toMonths(segs, lastRate).map { o ->
-        o.copy(cost = o.qty * ppu + M.base / 12 * o.days / o.dim, norm = M.norm / 365 * o.days)
+    var months = toMonths(segs, lastRate).map { o ->
+        o.copy(
+            cost = o.qty * ppu + current.base / 12 * o.days / o.dim,
+            norm = M.norm / 365 * o.days,
+            fcCost = o.fcQty?.let { it * ppu + current.base / 12 },
+        )
     }
-    val costTotal = used * ppu + M.base * days / 365
-    val yearCost = year * ppu + M.base
-    val paid = M.abs * days / 30.4375
-    return MeterCalc(r, ppu, months, days, used, daily, year, lastRate, costTotal, yearCost, paid)
+    var costTotal = used * ppu + current.base * days / 365
+    val yearCost = year * ppu + current.base
+    var paid = abs * days / 30.4375
+    if (M.tariffs.isNotEmpty() || M.abschlags.isNotEmpty()) {
+        // with history every day is priced with the tariff in force on that day
+        val cost = HashMap<Int, Double>()
+        var total = 0.0
+        var paidSum = 0.0
+        var i = 0
+        var t = t0
+        while (t < t1) {
+            while (t >= segs[i].t1) i++
+            val p = M.tariffOn(t)
+            val k = Dates.ym(t)
+            val use = segs[i].rate * perUnit(p.price)
+            cost[k] = (cost[k] ?: 0.0) + use + p.base / 12 / Dates.dim(k)
+            total += use + p.base / 365
+            paidSum += M.absOn(t) / 30.4375
+            t += Dates.DAY_MS
+        }
+        months = months.map { o ->
+            val monthCost = cost[o.key] ?: 0.0
+            val forecast = if (!o.fc) null else {
+                var sum = monthCost
+                for (j in o.days until o.dim) {
+                    val p = M.tariffOn(t1 + (j - o.days) * Dates.DAY_MS)
+                    sum += lastRate * perUnit(p.price) + p.base / 12 / o.dim
+                }
+                sum
+            }
+            o.copy(cost = monthCost, fcCost = forecast)
+        }
+        costTotal = total
+        paid = paidSum
+    }
+    return MeterCalc(
+        r, ppu, months, days, used, daily, year, lastRate, costTotal, yearCost, paid,
+        price = current.price, base = current.base, abs = abs,
+    )
 }

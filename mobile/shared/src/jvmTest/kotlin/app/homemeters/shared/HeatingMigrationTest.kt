@@ -7,7 +7,7 @@ import app.homemeters.shared.model.HomeState
 import app.homemeters.shared.model.Oil
 import app.homemeters.shared.model.OilEntry
 import app.homemeters.shared.model.STATE_V2
-import app.homemeters.shared.model.STATE_V3
+import app.homemeters.shared.model.STATE_V4
 import app.homemeters.shared.model.decodeHomeState
 import app.homemeters.shared.model.toWire
 import app.homemeters.shared.model.upgraded
@@ -43,7 +43,7 @@ class HeatingMigrationTest {
 
     @Test fun v3WireMirrorsOilIntoOneTankSource() {
         val wire = withOil.toWire(heatingV3 = true)
-        assertEquals(STATE_V3, wire.getValue("v").jsonPrimitive.int)
+        assertEquals(STATE_V4, wire.getValue("v").jsonPrimitive.int)
         val sources = decodeHomeState(wire.toString()).heating.sources
         assertEquals(1, sources.size)
         assertEquals("oil", sources[0].type)

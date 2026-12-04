@@ -26,6 +26,8 @@ fun HeatingSource.asMeter(): Meter = Meter(
     abs = abs,
     nk = nk,
     readings = readings,
+    tariffs = tariffs,
+    abschlags = abschlags,
 )
 
 private fun days(from: String, to: String): Double =

@@ -1,5 +1,7 @@
 package app.homemeters.shared.model
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -34,7 +36,21 @@ data class HomeState(
     val contracts: List<Contract> = emptyList(),
     /** State version 3: mortgage figures entered by the person (only when housing is `mortgage`). */
     val mortgage: Mortgage? = null,
+    /** State version 4: things that happened, to compare consumption before and after. */
+    val events: List<Event> = emptyList(),
 )
+
+/** [target] is a module id or "" for the whole home. */
+@Serializable
+data class Event(val id: String, val d: String, val target: String = "", val label: String = "")
+
+/** Price per unit (in the meter's price unit) and Grundpreis per year, valid from [d]. */
+@Serializable
+data class TariffEntry(val d: String, val price: Double, val base: Double = 0.0)
+
+/** Monthly Abschlag in euros, valid from [d]. */
+@Serializable
+data class AbschlagEntry(val d: String, val eur: Double)
 
 /** Modules the person can switch on. `heating` covers every heating source (oil, gas, pellets, ...). */
 val MODULE_IDS = listOf("power", "water", "heating", "rent", "nk")
@@ -50,6 +66,11 @@ data class Profile(
     val housing: String = "",
     val showHouse: Boolean = false,
     val heatTypes: List<String>? = null,
+    /** State version 4: facts about the home, null = not told. [plz] gives the rough place. */
+    val areaM2: Double? = null,
+    val persons: Int? = null,
+    val hotWaterFromHeating: Boolean? = null,
+    val plz: String? = null,
 )
 
 /**
@@ -95,6 +116,7 @@ data class Meters(
     val water: Meter = Meter(name = "Вода (холодная)", unit = "м³", priceUnit = "eur", nk = true),
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Meter(
     val name: String = "",
@@ -107,6 +129,11 @@ data class Meter(
     val nk: Boolean = false,
     @SerialName("readings")
     val readings: List<Reading> = emptyList(),
+    /** State version 4: dated tariffs and Abschlag; empty = [price], [base] and [abs] apply to all time. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val tariffs: List<TariffEntry> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val abschlags: List<AbschlagEntry> = emptyList(),
 )
 
 /** A meter reading: ["2026-10-31", 5052] on the wire. */
@@ -185,6 +212,7 @@ data class Heating(
  *  - `units` (radiator allocators): `readings` (total units), `statements`.
  * Heat pumps also keep the heat-meter readings in `heat`.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class HeatingSource(
     val id: String,
@@ -208,6 +236,11 @@ data class HeatingSource(
     val deliveries: List<Delivery> = emptyList(),
     val checks: List<StockCheck> = emptyList(),
     val statements: List<UnitStatement> = emptyList(),
+    /** State version 4: dated tariffs and Abschlag; empty = [price], [base] and [abs] apply to all time. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val tariffs: List<TariffEntry> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val abschlags: List<AbschlagEntry> = emptyList(),
 )
 
 /** Pellet delivery: amount in kg and what it cost. */

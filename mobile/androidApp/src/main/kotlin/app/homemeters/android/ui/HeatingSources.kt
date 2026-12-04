@@ -474,9 +474,14 @@ private fun ReadingPlate(
 /** Tariff and facts of a meter-type source. */
 @Composable
 private fun TariffPlate(src: HeatingSource, model: AppModel, dark: Boolean, showKwh: Boolean, showNorm: Boolean) {
-    var price by rememberSaveable(src.id) { mutableStateOf(trimHeat(src.price)) }
-    var base by rememberSaveable(src.id) { mutableStateOf(trimHeat(src.base)) }
-    var abs by rememberSaveable(src.id) { mutableStateOf(trimHeat(src.abs)) }
+    val c = meterCalc(src.asMeter())
+    val type = HeatingType.byId(src.id) ?: HeatingType.OTHER
+    var since by rememberSaveable(src.id) { mutableStateOf(Dates.today()) }
+    var fix by rememberSaveable(src.id) { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var price by rememberSaveable(src.id) { mutableStateOf(trimHeat(c.price)) }
+    var base by rememberSaveable(src.id) { mutableStateOf(trimHeat(c.base)) }
+    var abs by rememberSaveable(src.id) { mutableStateOf(trimHeat(c.abs)) }
     var norm by rememberSaveable(src.id) { mutableStateOf(trimHeat(src.norm)) }
     var kwh by rememberSaveable(src.id) { mutableStateOf(trimHeat(src.kwhPerUnit)) }
     var capacity by rememberSaveable(src.id) { mutableStateOf(trimHeat(src.capacity)) }
@@ -512,17 +517,22 @@ private fun TariffPlate(src: HeatingSource, model: AppModel, dark: Boolean, show
             )
         }
         Spacer(Modifier.height(12.dp))
+        TariffSinceFields(since, { since = it }, fix, { fix = it }, error, dark)
+        Spacer(Modifier.height(12.dp))
         PrimaryButton("Сохранить тариф", dark, enabled = model.canSaveHeating, modifier = Modifier.fillMaxWidth()) {
-            model.saveHeatingSettings(
-                type = HeatingType.byId(src.id) ?: HeatingType.OTHER,
-                price = parseNum(price) ?: src.price,
-                base = parseNum(base) ?: src.base,
-                abs = parseNum(abs) ?: src.abs,
+            error = model.saveHeatingSettings(
+                type = type,
+                price = parseNum(price) ?: c.price,
+                base = parseNum(base) ?: c.base,
+                abs = parseNum(abs) ?: c.abs,
                 norm = parseNum(norm) ?: src.norm,
                 kwhPerUnit = parseNum(kwh) ?: src.kwhPerUnit,
                 capacity = parseNum(capacity) ?: src.capacity,
+                since = since.trim(),
+                fix = fix,
             )
         }
+        TariffHistory(src.tariffs, src.abschlags, "€", dark) { date, isAbs -> model.deleteHeatingHistory(type, date, isAbs) }
     }
 }
 
@@ -545,7 +555,7 @@ fun MeterSourceScreen(type: HeatingType, model: AppModel, dark: Boolean) {
     HeatFrame(
         type = type,
         dark = dark,
-        subtitle = if (src.price > 0) "${fmt(src.price, 2)} € за ${src.unit}" else "тариф пока не задан",
+        subtitle = if (c.price > 0) "${fmt(c.price, 2)} € за ${src.unit}" else "тариф пока не задан",
         visual = {
             when (type) {
                 HeatingType.GAS -> Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {

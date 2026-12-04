@@ -72,9 +72,9 @@ fun MeterScreen(section: Section, model: AppModel, dark: Boolean) {
     @Suppress("UNUSED_EXPRESSION") refresh
 
     val priceText = if (meter.priceUnit == "ct") {
-        "${fmt(meter.price, 2)} ct за ${meter.unit}"
+        "${fmt(c.price, 2)} ct за ${meter.unit}"
     } else {
-        "${fmt(meter.price, 2)} € за ${meter.unit}"
+        "${fmt(c.price, 2)} € за ${meter.unit}"
     }
     val since = if (last == null) {
         ""
@@ -215,10 +215,10 @@ fun MeterScreen(section: Section, model: AppModel, dark: Boolean) {
                             sub = "примерно ${eur((c.yearCost ?: 0.0) / 12)} в месяц",
                             dark = dark,
                         )
-                        if (meter.abs > 0) {
+                        if (c.abs > 0) {
                             val bal = (c.paid ?: 0.0) - (c.costTotal ?: 0.0)
                             TpRow(
-                                label = "Abschlag ${eur(meter.abs)} в месяц",
+                                label = "Abschlag ${eur(c.abs)} в месяц",
                                 value = (if (bal >= 0) "+" else "−") + eur(kotlin.math.abs(bal)),
                                 sub = if (bal >= 0) "переплата, вернут" else "недоплата, придётся доплатить",
                                 alert = bal < 0,
@@ -333,10 +333,14 @@ private fun TariffEditor(
     dark: Boolean,
 ) {
     var open by rememberSaveable(section.id) { mutableStateOf(false) }
-    var price by rememberSaveable(section.id) { mutableStateOf(meter.price.let { trimNum(it) }) }
-    var base by rememberSaveable(section.id) { mutableStateOf(trimNum(meter.base)) }
+    val c = meterCalc(meter)
+    var since by rememberSaveable(section.id) { mutableStateOf(Dates.today()) }
+    var fix by rememberSaveable(section.id) { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var price by rememberSaveable(section.id) { mutableStateOf(trimNum(c.price)) }
+    var base by rememberSaveable(section.id) { mutableStateOf(trimNum(c.base)) }
     var norm by rememberSaveable(section.id) { mutableStateOf(trimNum(meter.norm)) }
-    var abs by rememberSaveable(section.id) { mutableStateOf(trimNum(meter.abs)) }
+    var abs by rememberSaveable(section.id) { mutableStateOf(trimNum(c.abs)) }
     var nk by rememberSaveable(section.id) { mutableStateOf(meter.nk) }
 
     Column(Modifier.fillMaxWidth()) {
@@ -384,19 +388,26 @@ private fun TariffEditor(
                     )
                 }
                 Spacer(Modifier.height(12.dp))
+                TariffSinceFields(since, { since = it }, fix, { fix = it }, error, dark)
+                Spacer(Modifier.height(12.dp))
                 LabeledCheckbox("Оплачивается через Nebenkosten арендодателю", nk, dark) { nk = it }
                 Spacer(Modifier.height(8.dp))
                 Text("0 в норме или Abschlag — не учитывать.", color = if (dark) C.dPlateMute else C.plateMute, fontSize = 13.sp)
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton("Сохранить тариф", dark) {
-                    model.saveTariff(
+                    error = model.saveTariff(
                         section,
-                        price = parseNum(price) ?: meter.price,
-                        base = parseNum(base) ?: meter.base,
+                        price = parseNum(price) ?: c.price,
+                        base = parseNum(base) ?: c.base,
                         norm = parseNum(norm) ?: meter.norm,
-                        abs = parseNum(abs) ?: meter.abs,
+                        abs = parseNum(abs) ?: c.abs,
                         nk = nk,
+                        since = since.trim(),
+                        fix = fix,
                     )
+                }
+                TariffHistory(meter.tariffs, meter.abschlags, if (meter.priceUnit == "ct") "ct" else "€", dark) { date, isAbs ->
+                    model.deleteTariffHistory(section, date, isAbs)
                 }
             }
         }

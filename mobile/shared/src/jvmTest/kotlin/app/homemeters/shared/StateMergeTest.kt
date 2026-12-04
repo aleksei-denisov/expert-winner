@@ -74,4 +74,28 @@ class StateMergeTest {
         val s = """{"x":[1,2]}"""
         assertEquals(j("""{"x":[1,2,3]}"""), merge(s, """{"x":[1,2,3]}""", s))
     }
+
+    @Test
+    fun sourceEditedOnBothSidesIsNotDuplicated() {
+        val base = """{"heating":{"sources":[{"id":"gas","price":1,"readings":[["2026-01-01",1]]}]}}"""
+        val server = """{"heating":{"sources":[{"id":"gas","price":2,"readings":[["2026-01-01",1],["2026-02-01",2]]}]}}"""
+        val pending = """{"heating":{"sources":[{"id":"gas","price":1,"readings":[["2026-01-01",1],["2026-03-01",3]]}]}}"""
+        assertEquals(j("""{"heating":{"sources":[{"id":"gas","price":2,"readings":[["2026-01-01",1],["2026-02-01",2],["2026-03-01",3]]}]}}"""), merge(base, server, pending))
+    }
+
+    @Test
+    fun removedRecordStaysOnlyIfTheOtherSideChangedIt() {
+        val base = """{"events":[{"id":"a","label":"x"},{"id":"b","label":"y"}]}"""
+        val server = """{"events":[{"id":"a","label":"x"},{"id":"b","label":"z"}]}"""
+        val pending = """{"events":[]}"""
+        assertEquals(j("""{"events":[{"id":"b","label":"z"}]}"""), merge(base, server, pending))
+    }
+
+    @Test
+    fun oneTariffEntryPerDate() {
+        val base = """{"tariffs":[{"d":"2026-01-01","price":30}]}"""
+        val server = """{"tariffs":[{"d":"2026-01-01","price":30},{"d":"2026-05-01","price":40}]}"""
+        val pending = """{"tariffs":[{"d":"2026-01-01","price":30},{"d":"2026-05-01","price":41}]}"""
+        assertEquals(j("""{"tariffs":[{"d":"2026-01-01","price":30},{"d":"2026-05-01","price":40}]}"""), merge(base, server, pending))
+    }
 }

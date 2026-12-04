@@ -1,5 +1,9 @@
 package app.homemeters.android
 
+import app.homemeters.shared.calc.asMeter
+import app.homemeters.shared.calc.withTariff
+import app.homemeters.shared.calc.withoutTariff
+import app.homemeters.shared.calc.withoutAbschlag
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.compose.runtime.getValue
@@ -226,9 +230,24 @@ class AppModel(
         norm: Double,
         kwhPerUnit: Double,
         capacity: Double,
-    ) {
-        updateHeating(type, "Тариф сохранён.") { cur ->
-            cur.copy(price = price, base = base, abs = abs, norm = norm, kwhPerUnit = kwhPerUnit, capacity = capacity)
+        since: String,
+        fix: Boolean,
+    ): String? {
+        badDate(since)?.let { return it }
+        return updateHeating(type, "Тариф сохранён.") { cur ->
+            val m = cur.asMeter().withTariff(price, base, abs, since, fix)
+            cur.copy(
+                price = m.price, base = m.base, abs = m.abs, tariffs = m.tariffs, abschlags = m.abschlags,
+                norm = norm, kwhPerUnit = kwhPerUnit, capacity = capacity,
+            )
+        }
+    }
+
+    /** Removes one entry of the price history ([abschlag] = false) or of the Abschlag history. */
+    fun deleteHeatingHistory(type: HeatingType, date: String, abschlag: Boolean) {
+        updateHeating(type, "Запись истории удалена.") { cur ->
+            val m = if (abschlag) cur.asMeter().withoutAbschlag(date) else cur.asMeter().withoutTariff(date)
+            cur.copy(price = m.price, base = m.base, abs = m.abs, tariffs = m.tariffs, abschlags = m.abschlags)
         }
     }
 
@@ -495,16 +514,27 @@ class AppModel(
         norm: Double,
         abs: Double,
         nk: Boolean,
-    ) {
+        since: String,
+        fix: Boolean,
+    ): String? {
+        badDate(since)?.let { return it }
         commit("Тариф сохранён.") { s ->
             val m = meterOfState(s, sec)
-            s.copy(
-                meters = s.meters.withMeter(
-                    sec,
-                    m.copy(price = price, base = base, norm = norm, abs = abs, nk = nk),
-                ),
-            )
+            s.copy(meters = s.meters.withMeter(sec, m.withTariff(price, base, abs, since, fix).copy(norm = norm, nk = nk)))
         }
+        return null
+    }
+
+    fun deleteTariffHistory(sec: app.homemeters.android.ui.Section, date: String, abschlag: Boolean) {
+        commit("Запись истории удалена.") { s ->
+            val m = meterOfState(s, sec)
+            s.copy(meters = s.meters.withMeter(sec, if (abschlag) m.withoutAbschlag(date) else m.withoutTariff(date)))
+        }
+    }
+
+    private fun badDate(date: String): String? {
+        val ok = Regex("""\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])""").matches(date)
+        return if (ok) null else "Дата в виде ГГГГ-ММ-ДД."
     }
 
     // ---------- oil ----------

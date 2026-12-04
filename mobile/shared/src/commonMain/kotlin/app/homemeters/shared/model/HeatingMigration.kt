@@ -12,9 +12,11 @@ import kotlinx.serialization.json.jsonObject
  */
 const val STATE_V2 = 2
 const val STATE_V3 = 3
+/** v4: tariff and Abschlag history, home facts in `profile`, `events`. Written whenever the new format is on. */
+const val STATE_V4 = 4
 
 /** Keys that exist only in the v3 format; the v2 wire format never carries them. */
-private val V3_ONLY_KEYS = setOf("heating", "profile", "modules", "contracts", "mortgage")
+private val V3_ONLY_KEYS = setOf("heating", "profile", "modules", "contracts", "mortgage", "events")
 
 /** Builds the heating source that mirrors the oil tank, or null if there is no oil data at all. */
 private fun Oil.asSourceOrNull(): HeatingSource? {
@@ -68,20 +70,27 @@ fun HomeState.upgraded(): HomeState {
 /**
  * The JSON to store on the server.
  * - [heatingV3]=false: exactly the v2 format the web app reads (no `heating` key).
- * - [heatingV3]=true: v3, with `oil` kept and `heating` mirroring it.
+ * - [heatingV3]=true: the current format ([STATE_V4]), with `oil` kept and `heating` mirroring it.
  */
 fun HomeState.toWire(heatingV3: Boolean): JsonObject {
     val full = HomeJson.encodeToJsonElement(
         HomeState.serializer(),
         if (heatingV3) {
             copy(
-                v = STATE_V3,
+                v = STATE_V4,
                 heating = Heating(listOfNotNull(oil.asSourceOrNull()) + heating.sources.filter { it.type != "oil" }),
                 profile = derivedProfile(),
                 modules = modules ?: derivedModules(),
             )
         } else {
-            copy(v = STATE_V2, heating = Heating(), profile = Profile(), modules = null, contracts = emptyList(), mortgage = null)
+            copy(
+                v = STATE_V2, heating = Heating(), profile = Profile(), modules = null, contracts = emptyList(),
+                mortgage = null, events = emptyList(),
+                meters = Meters(
+                    meters.power.copy(tariffs = emptyList(), abschlags = emptyList()),
+                    meters.water.copy(tariffs = emptyList(), abschlags = emptyList()),
+                ),
+            )
         },
     ).jsonObject
     return if (heatingV3) full else JsonObject(full.filterKeys { it !in V3_ONLY_KEYS })

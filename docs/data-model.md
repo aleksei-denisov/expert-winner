@@ -1,6 +1,7 @@
 # Data model: profile, modules, contracts, mortgage
 
-Status: **format defined in state version 3 and implemented in the shared code and the web app, switched off**
+Status: **version 3 is switched on in both clients; version 4 (see below) adds price history, home facts and events.**
+The rest of this paragraph describes how version 3 was introduced. Format was first **defined in state version 3 and implemented in the shared code and the web app, switched off**
 together with the heating format (`HEATING_V3` in `public/index.html`, `heatingV3Enabled` in `StateRepository`).
 Only the web onboarding / module settings screen uses `profile.housing` and `modules` so far (behind the same flag). Real accounts keep writing version 2 until the flag is switched on in both clients.
 
@@ -53,6 +54,32 @@ The rules are the same in `mobile/shared/.../model/HeatingMigration.kt` (`derive
 - Version 3: `oil` stays and `heating` mirrors it (see `docs/heating-plan.md`), plus the keys above.
 - Lists are merged by the offline merge (`StateMerge.kt` / `mergeState`) like the other lists: items added on
   either side are kept, removed items stay removed.
+
+## Version 4: price history, home facts, events
+
+Version 3 is released and the Android model drops unknown keys when it saves, so these fields have their own number:
+the worker answers `upgrade_required` to a client that could not keep them. No D1 migration is needed (the state is
+one JSON document) and the worker code is unchanged.
+
+```json
+{
+  "v": 4,
+  "meters":  { "power": { "tariffs":   [ { "d": "2000-01-01", "price": 30, "base": 96 },
+                                        { "d": "2027-01-01", "price": 34, "base": 96 } ],
+                          "abschlags": [ { "d": "2000-01-01", "eur": 45 } ] } },
+  "profile": { "areaM2": 85, "persons": 2, "hotWaterFromHeating": true, "plz": "50667" },
+  "events":  [ { "id": "e1", "d": "2026-12-04", "target": "power", "label": "New fridge" } ]
+}
+```
+
+- **`tariffs`, `abschlags`** (power, water and heating sources of the meter engine): an entry applies from `d` until
+  the next one; the first also applies before its date. Without a list, `price`, `base` and `abs` apply to all time,
+  so existing data calculates as before. Those three single fields hold the values in force when last saved.
+  A list starts on the first change of an existing value; `2000-01-01` stands for "from the beginning".
+  Oil, pellets and allocators already have dated costs (fill-ups, deliveries, statements).
+- **`profile.areaM2`, `persons`, `hotWaterFromHeating`, `plz`**: optional, absent = not told.
+- **`events`**: `target` is a module id, or `""` for the whole home.
+- `profile` facts and `events` are stored and kept by both clients; no screen edits them yet.
 
 ## Not in this slice
 
