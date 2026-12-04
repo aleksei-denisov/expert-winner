@@ -64,4 +64,22 @@ test('unchanged offline returns the server state', () => {
 test('key order does not matter when comparing', () => {
   assert.ok(stateSame({ a: 1, b: { c: 2, d: 3 } }, { b: { d: 3, c: 2 }, a: 1 }));
 });
+test('source edited on both sides is merged, not duplicated', () => {
+  assert.deepEqual(merge('{"heating":{"sources":[{"id":"gas","price":1,"readings":[["2026-01-01",1]]}]}}',
+    '{"heating":{"sources":[{"id":"gas","price":2,"readings":[["2026-01-01",1],["2026-02-01",2]]}]}}',
+    '{"heating":{"sources":[{"id":"gas","price":1,"readings":[["2026-01-01",1],["2026-03-01",3]]}]}}'),
+    j('{"heating":{"sources":[{"id":"gas","price":2,"readings":[["2026-01-01",1],["2026-02-01",2],["2026-03-01",3]]}]}}'));
+});
+test('removed record stays removed, a changed one survives', () => {
+  assert.deepEqual(merge('{"events":[{"id":"a","label":"x"},{"id":"b","label":"y"}]}',
+    '{"events":[{"id":"a","label":"x"},{"id":"b","label":"z"}]}',
+    '{"events":[]}'),
+    j('{"events":[{"id":"b","label":"z"}]}'));
+});
+test('one tariff entry per date', () => {
+  assert.deepEqual(merge('{"tariffs":[{"d":"2026-01-01","price":30}]}',
+    '{"tariffs":[{"d":"2026-01-01","price":30},{"d":"2026-05-01","price":40}]}',
+    '{"tariffs":[{"d":"2026-01-01","price":30},{"d":"2026-05-01","price":41}]}'),
+    j('{"tariffs":[{"d":"2026-01-01","price":30},{"d":"2026-05-01","price":40}]}'));
+});
 console.log(`${n} tests passed`);

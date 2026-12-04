@@ -1400,15 +1400,32 @@ function stateSame(a,b){
   const canon=v=>v===undefined?'undefined':JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
   return canon(a)===canon(b);
 }
-function mergeState(base, server, pending){
+function mergeState(base, server, pending, name){
   const same=stateSame;
   const isObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
   const has=(list,item)=>list.some(x=>same(x,item));
   const dateKey=e=>{const raw=Array.isArray(e)?e[0]:(isObj(e)?e.d:undefined);return typeof raw==='string'&&raw.length>=10&&raw[4]==='-'?raw:null;};
+  // Records with an identity are matched by it: tariff history by date, everything with an `id` by id.
+  const idKey=(sv,pd)=>{const k=name==='tariffs'||name==='abschlags'?'d':'id';return [...sv,...pd].every(x=>isObj(x)&&typeof x[k]==='string')?k:null;};
+  const mergeKeyed=(b,sv,pd,k)=>{
+    const find=(list,it)=>list.find(x=>isObj(x)&&x[k]===it[k]), out=[];
+    for(const s of sv){
+      const p=find(pd,s), o=find(b,s);
+      if(p) out.push(mergeState(o,s,p));
+      else if(!(o&&same(o,s))) out.push(s);   // removed offline, unless the server changed it meanwhile
+    }
+    for(const p of pd){ const o=find(b,p); if(!find(sv,p)&&!(o&&same(o,p))) out.push(p); }
+    return out;
+  };
   const mergeLists=(b,sv,pd)=>{
     b=Array.isArray(b)?b:[];
-    const out=sv.filter(it=>!(has(b,it)&&!has(pd,it)));
-    for(const it of pd) if(!has(b,it)&&!has(out,it)) out.push(it);
+    const k=idKey(sv,pd);
+    let out;
+    if(k) out=mergeKeyed(b,sv,pd,k);
+    else{
+      out=sv.filter(it=>!(has(b,it)&&!has(pd,it)));
+      for(const it of pd) if(!has(b,it)&&!has(out,it)) out.push(it);
+    }
     const keys=out.map(dateKey);
     if(!out.length||keys.some(k=>k===null)) return out;
     return out.map((it,i)=>({it,i,k:keys[i]})).sort((x,y)=>x.k<y.k?-1:x.k>y.k?1:x.i-y.i).map(x=>x.it);
@@ -1421,7 +1438,7 @@ function mergeState(base, server, pending){
   if(isObj(server)&&isObj(pending)){
     const b=isObj(base)?base:undefined, out={};
     for(const k of new Set([...Object.keys(server),...Object.keys(pending)])){
-      const m=mergeState(b?b[k]:undefined,server[k],pending[k]);
+      const m=mergeState(b?b[k]:undefined,server[k],pending[k],k);
       if(m!==undefined) out[k]=m;
     }
     return out;
