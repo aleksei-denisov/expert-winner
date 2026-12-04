@@ -1,5 +1,7 @@
 package app.homemeters.shared.repo
 
+import app.homemeters.shared.model.STATE_V2
+import app.homemeters.shared.model.STATE_V4
 import app.homemeters.shared.model.HomeJson
 import app.homemeters.shared.model.decodeHomeState
 import app.homemeters.shared.model.toWire
@@ -363,7 +365,7 @@ class StateRepository(
     }
 
     /** The format this client writes: 3 once the heating format is switched on, else 2. */
-    private fun schemaVersion(): Int = if (heatingV3Enabled) 3 else 2
+    private fun schemaVersion(): Int = if (heatingV3Enabled) STATE_V4 else STATE_V2
 
     private fun stateToJson(s: HomeState): JsonObject = s.toWire(heatingV3Enabled)
 
