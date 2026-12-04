@@ -346,7 +346,9 @@ const icon = (k,label) => `<svg class="i" viewBox="0 0 24 24" ${label?`role="img
    HEATING_V3 is on (plan, phase 7): the worker, web and Android all speak format 3.
    With the flag off the web would write v2 and send X-State-Schema: 2; with it on it writes v3 and sends 3. */
 const HEATING_V3 = true;
-const SCHEMA = HEATING_V3 ? 3 : 2;
+/* Format 4 adds price and Abschlag history, home facts in profile and events (docs/data-model.md). It is a new
+   number so that the worker stops clients which would silently drop these fields. */
+const SCHEMA = HEATING_V3 ? 4 : 2;
 // Brings the state to the shape this build uses. Safe to run more than once.
 // Android writes v3 with the oil tank in heating.sources[0] AND in `oil`; the tank data in the source wins.
 function migrateHeating(S, enabled){
@@ -363,7 +365,7 @@ function migrateHeating(S, enabled){
     if (hasData) S.heating.sources.unshift({id:'oil', type:'oil', engine:'tank', name:'Масло', nk:!!O.nk, unit:'l',
       tankL:O.tankL, heightCm:O.heightCm, entries:O.entries || []});
   }
-  S.v = 3;
+  S.v = 4;
 }
 // Keeps the oil source equal to `oil` before a save (the screens still edit `oil`).
 function syncHeating(S){
@@ -392,6 +394,7 @@ function migrateProfile(S, enabled){
   if (!S.profile.housing && (((S.rent||{}).payments||[]).length || (S.rent||{}).monthly > 0)) S.profile.housing = 'rent';
   if (!Array.isArray(S.modules)) { const d = derivedModules(S); if (d) S.modules = d; else delete S.modules; }
   S.contracts = S.contracts || [];
+  S.events = S.events || [];
 }
 
 function norm(){
@@ -419,20 +422,82 @@ function toMonths(segs, forecastRate){
   if (forecastRate!=null && m.has(lk)){ const o=m.get(lk); if (o.days<dim(lk)){ o.fcQty=o.qty+forecastRate*(dim(lk)-o.days); o.fc=true; } }
   return [...m.values()].map(o=>({...o,label:ymLabel(o.key),dim:dim(o.key),partial:o.days<dim(o.key)}));
 }
+/* Dated tariffs: M.tariffs [{d,price,base}] and M.abschlags [{d,eur}]. An entry applies from its date until the
+   next one; the first one also applies before its date. Without a list the single values of M apply to all time. */
+const HISTORY_START='2000-01-01';
+function entryOn(list,t){
+  if(!list||!list.length) return null;
+  const L=[...list].sort((a,b)=>pd(a.d)-pd(b.d));
+  return L.filter(x=>pd(x.d)<=t).pop()||L[0];
+}
+const tariffOn=(M,t)=>entryOn(M.tariffs,t)||M;
+const absOn=(M,t)=>{const e=entryOn(M.abschlags,t);return e?e.eur:(M.abs||0);};
+function setDated(M,key,next,prev,had,since,fix){
+  let L=[...(M[key]||[])];
+  if(fix){ const e=entryOn(L,pd(today())); if(e) L=L.map(x=>x===e?{d:e.d,...next}:x); }
+  else if(L.length||had){
+    if(!L.length) L=[{d:HISTORY_START,...prev}];
+    L=L.filter(x=>x.d!==since).concat({d:since,...next}).sort((a,b)=>pd(a.d)-pd(b.d));
+  }
+  if(L.length) M[key]=L;
+}
+// Keeps price, base and abs equal to the values in force today.
+function syncTariff(M){
+  const now=pd(today()), p=entryOn(M.tariffs,now), a=entryOn(M.abschlags,now);
+  if(p){M.price=p.price;M.base=p.base;} if(a) M.abs=a.eur;
+}
+// Saves a tariff form: v holds price, base and optionally abs. `since` is the date the new values apply from;
+// `fix` corrects the current values instead of starting a new period.
+function applyTariff(M,v,since,fix){
+  const now=pd(today()), cur=tariffOn(M,now), curAbs=absOn(M,now), d=since||today();
+  if(v.price!==cur.price||v.base!==cur.base){
+    setDated(M,'tariffs',{price:v.price,base:v.base},{price:cur.price,base:cur.base},!!(cur.price||cur.base),d,fix);
+    if(!M.tariffs){M.price=v.price;M.base=v.base;}
+  }
+  if(v.abs!=null&&v.abs!==curAbs){
+    setDated(M,'abschlags',{eur:v.abs},{eur:curAbs},!!curAbs,d,fix);
+    if(!M.abschlags) M.abs=v.abs;
+  }
+  syncTariff(M);
+}
+function removeDated(M,key,d){
+  const L=(M[key]||[]).filter(x=>x.d!==d);
+  if(L.length) M[key]=L; else delete M[key];
+  syncTariff(M);
+}
 function meterCalc(M){
   const r=[...M.readings].sort((a,b)=>pd(a[0])-pd(b[0]));
-  const ppu = M.priceUnit==='ct'? M.price/100 : M.price;
-  const out={r,ppu,months:[]};
+  const now=pd(today()), cur=tariffOn(M,now), abs=absOn(M,now);
+  const perUnit=p=>M.priceUnit==='ct'? p.price/100 : p.price;
+  const ppu = perUnit(cur);
+  const out={r,ppu,price:cur.price,base:cur.base,abs,months:[]};
   if (r.length<2) return out;
   const segs=[]; for(let i=1;i<r.length;i++){ const t0=pd(r[i-1][0]),t1=pd(r[i][0]); if(t1>t0) segs.push({t0,t1,rate:(r[i][1]-r[i-1][1])/((t1-t0)/DAY)}); }
   if(!segs.length) return out;
   const t0=segs[0].t0,t1=segs[segs.length-1].t1;
   out.days=(t1-t0)/DAY; out.used=r[r.length-1][1]-r[0][1]; out.daily=out.used/out.days; out.year=out.daily*365;
   out.lastRate=segs[segs.length-1].rate;
-  out.months=toMonths(segs,out.lastRate).map(o=>({...o,cost:o.qty*ppu+M.base/12*o.days/o.dim,norm:M.norm/365*o.days}));
-  out.costTotal=out.used*ppu+M.base*out.days/365;
-  out.yearCost=out.year*ppu+M.base;
-  out.paid=M.abs*out.days/30.4375;
+  out.months=toMonths(segs,out.lastRate).map(o=>({...o,cost:o.qty*ppu+cur.base/12*o.days/o.dim,norm:M.norm/365*o.days}));
+  out.months.forEach(o=>{if(o.fc) o.fcCost=o.fcQty*ppu+cur.base/12;});
+  out.costTotal=out.used*ppu+cur.base*out.days/365;
+  out.yearCost=out.year*ppu+cur.base;
+  out.paid=abs*out.days/30.4375;
+  if((M.tariffs||[]).length||(M.abschlags||[]).length){
+    // with history every day is priced with the tariff in force on that day
+    const cost=new Map(); let total=0, paid=0, i=0;
+    for(let t=t0;t<t1;t+=DAY){
+      while(t>=segs[i].t1) i++;
+      const p=tariffOn(M,t), k=ym(t), use=segs[i].rate*perUnit(p);
+      cost.set(k,(cost.get(k)||0)+use+p.base/12/dim(k)); total+=use+p.base/365; paid+=absOn(M,t)/30.4375;
+    }
+    out.months.forEach(o=>{
+      o.cost=cost.get(o.key)||0;
+      if(!o.fc) return;
+      o.fcCost=o.cost;
+      for(let j=o.days;j<o.dim;j++){const p=tariffOn(M,t1+(j-o.days)*DAY); o.fcCost+=out.lastRate*perUnit(p)+p.base/12/o.dim;}
+    });
+    out.costTotal=total; out.paid=paid;
+  }
   return out;
 }
 function oilCalc(){
@@ -472,6 +537,16 @@ const delBtn = (key,what) => `<button type="button" class="icon-btn" data-del="$
 const table = (head,rows,emptyText) => rows.length
   ? `<div class="tbl"><table><thead><tr>${head.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
   : `<p class="mute" style="margin:0">${emptyText}</p>`;
+const sinceFields = p => `${field(p+'_since','Новые цены действуют с',`type="date" value="${today()}"`,'full')}
+    <label class="check full"><input type="checkbox" id="${p}_fix"> Это исправление ошибки: пересчитать и прошлые месяцы</label>`;
+function tariffHistory(M,unit){
+  const since=d=>d===HISTORY_START?'начала':fd(d);
+  const btn=(key,d)=>`<button type="button" class="icon-btn" data-hist="${key}:${esc(d)}" aria-label="Удалить запись">${icon('x')}</button>`;
+  const del='<span class="sr">Удалить</span>';
+  const t=[...(M.tariffs||[])].reverse().map(x=>`<tr><td>${since(x.d)}</td><td>${fmt(x.price,unit==='ct'?2:3)}</td><td>${fmt(x.base,2)}</td><td>${btn('tariffs',x.d)}</td></tr>`);
+  const a=[...(M.abschlags||[])].reverse().map(x=>`<tr><td>${since(x.d)}</td><td>${fmt(x.eur,2)}</td><td>${btn('abschlags',x.d)}</td></tr>`);
+  return (t.length?`<h2>История цен</h2>${table(['С',`Цена, ${unit}`,'Grundpreis, €',del],t,'')}`:'')+(a.length?`<h2>История Abschlag</h2>${table(['С','€ в месяц',del],a,'')}`:'');
+}
 const tpRow = (label,value,sub='',cls='',extra='') => `<div class="tp-row ${cls}"><span class="l">${label}${sub?`<small>${sub}</small>`:''}${extra}</span><span class="v">${value}</span></div>`;
 function odometer(value, unit){
   const dec = unit==='м³' ? 3 : 0;
@@ -486,7 +561,7 @@ const chartBlock = (title,label) => `<section class="sec wrap"><h2>${title}</h2>
 function meterView(id){
   const M=S.meters[id], c=meterCalc(M), u=M.unit, w=u==='м³', dp=w?2:0, rd=w?3:1;
   const last=c.r[c.r.length-1], prev=c.r[c.r.length-2];
-  const price = M.priceUnit==='ct' ? `${fmt(M.price,2)} ct за ${u}` : `${fmt(M.price,2)} € за ${u}`;
+  const price = M.priceUnit==='ct' ? `${fmt(c.price,2)} ct за ${u}` : `${fmt(c.price,2)} € за ${u}`;
   const since = last ? (prev
       ? `${longDate(last[0])}: +${fmt(last[1]-prev[1],dp)} ${u} за ${fmt((pd(last[0])-pd(prev[0]))/DAY)} ${DAYSG((pd(last[0])-pd(prev[0]))/DAY)}`
       : `Показание от ${longDate(last[0])}`) : '';
@@ -496,11 +571,11 @@ function meterView(id){
     tp+=tpRow('За год выйдет',`${fmt(c.year,w?1:0)} <small>${u}</small>`, pct!=null?`${fmt(pct)}% от нормы ${fmt(M.norm)} — ${over?'выше нормы':'в норме'}`:'норма не задана', over?'alert':'', pct!=null?`<span class="ruler" aria-hidden="true" style="display:block"><i style="width:${Math.min(pct,100)}%"></i></span>`:'');
     tp+=tpRow('В день',`${fmt(c.daily,rd)} <small>${u}</small>`,`за последний период ${fmt(c.lastRate,rd)}&nbsp;${u}`);
     tp+=tpRow('Год обойдётся в',eur(c.yearCost),`примерно ${eur(c.yearCost/12)} в месяц`);
-    if(M.abs){const bal=c.paid-c.costTotal;tp+=tpRow('Abschlag '+eur(M.abs)+' в месяц',(bal>=0?'+':'−')+eur(Math.abs(bal)),bal>=0?'переплата, вернут':'недоплата, придётся доплатить',bal<0?'alert':'');}
+    if(c.abs){const bal=c.paid-c.costTotal;tp+=tpRow('Abschlag '+eur(c.abs)+' в месяц',(bal>=0?'+':'−')+eur(Math.abs(bal)),bal>=0?'переплата, вернут':'недоплата, придётся доплатить',bal<0?'alert':'');}
     else tp+=tpRow('С начала учёта',eur(c.costTotal),`${fmt(c.used,w?1:0)}&nbsp;${u} за ${fmt(c.days)}&nbsp;${DAYSG(c.days)}`);
   }
   const mrows=c.months.map(o=>{
-    const q=o.fc?o.fcQty:o.qty, cost=o.fc?o.fcQty*c.ppu+M.base/12:o.cost, n=o.fc?M.norm/365*o.dim:o.norm, over=M.norm&&q>n;
+    const q=o.fc?o.fcQty:o.qty, cost=o.fc?o.fcCost:o.cost, n=o.fc?M.norm/365*o.dim:o.norm, over=M.norm&&q>n;
     return `<tr><td>${o.label}${o.fc?' *':o.partial?' (часть)':''}</td><td class="${over?'bad':''}">${over?'↑ ':''}${fmt(q,dp)}</td>${M.norm?`<td>${fmt(n,dp)}</td>`:''}<td>${fmt(cost,2)}</td></tr>`;}).reverse();
   const rrows=c.r.map((x,i)=>{const rate=i?(x[1]-c.r[i-1][1])/((pd(x[0])-pd(c.r[i-1][0]))/DAY):null;
     return `<tr><td>${fd(x[0])}</td><td>${fmt(x[1],w?3:0)}</td><td>${rate==null?'—':fmt(rate,rd)}</td><td>${delBtn(x[0],'показание от '+fd(x[0]))}</td></tr>`;}).reverse();
@@ -527,13 +602,14 @@ function meterView(id){
   <div class="wrap">
   <section class="plate"><h2>Показания</h2>${table(['Дата','Показание',`${u} в день`,'<span class="sr">Удалить</span>'],rrows,'Пока пусто.')}</section>
   <section class="plate"><details><summary>Тариф</summary><div class="set">
-    ${field('s_price',`Цена за ${u}, ${M.priceUnit==='ct'?'центов':'€'}`,`type="text" inputmode="decimal" autocomplete="off" value="${M.price}"`)}
-    ${field('s_base','Grundpreis, € в год',`type="text" inputmode="decimal" autocomplete="off" value="${M.base}"`)}
+    ${field('s_price',`Цена за ${u}, ${M.priceUnit==='ct'?'центов':'€'}`,`type="text" inputmode="decimal" autocomplete="off" value="${c.price}"`)}
+    ${field('s_base','Grundpreis, € в год',`type="text" inputmode="decimal" autocomplete="off" value="${c.base}"`)}
     ${field('s_norm',`Норма, ${u} в год`,`type="text" inputmode="decimal" autocomplete="off" value="${M.norm}"`)}
-    ${field('s_abs','Abschlag, € в месяц',`type="text" inputmode="decimal" autocomplete="off" value="${M.abs}"`)}
+    ${field('s_abs','Abschlag, € в месяц',`type="text" inputmode="decimal" autocomplete="off" value="${c.abs}"`)}
     <label class="check full"><input type="checkbox" id="s_nk" ${M.nk?'checked':''}> Оплачивается через Nebenkosten арендодателю</label>
+    ${sinceFields('s')}
     <p class="mute full" style="margin:0">0 в норме или Abschlag — не учитывать.</p>
-  </div><button class="btn" id="s_save">Сохранить тариф</button></details></section>
+  </div><button class="btn" id="s_save">Сохранить тариф</button>${tariffHistory(M,M.priceUnit==='ct'?'ct':'€')}</details></section>
   </div>`;
 }
 
@@ -667,8 +743,8 @@ const siloSvg=p=>`<svg class="silo" viewBox="0 0 260 170" role="img" aria-label=
 const finsHtml=vals=>{const m=Math.max(...vals,0)||1;return `<div class="fins" role="img" aria-label="Расход по периодам">${vals.map((v,i)=>`<i style="--h:${Math.max(4,v/m*100)}%;--i:${i}"></i>`).join('')}</div>`;};
 
 function heatTop(t,sub,visual){ return `<div class="title"><h1>${heatLabel(t)}</h1><span>${sub||''}</span></div>${heatSwitch()}${visual}`; }
-const heatSet=(extra,t,D,nkNote)=>`<section class="plate"><details><summary>Настройки</summary><div class="set">${extra}
-    <label class="check full"><input type="checkbox" id="h_nk" ${D.nk?'checked':''}> Оплачивается через Nebenkosten арендодателю</label></div><button class="btn" id="h_save">Сохранить</button></details></section>`;
+const heatSet=(extra,t,D,history='')=>`<section class="plate"><details><summary>Настройки</summary><div class="set">${extra}
+    <label class="check full"><input type="checkbox" id="h_nk" ${D.nk?'checked':''}> Оплачивается через Nebenkosten арендодателю</label></div><button class="btn" id="h_save">Сохранить</button>${history}</details></section>`;
 const num=(id,label,v,suf)=>field(id,label,`type="text" inputmode="decimal" autocomplete="off" value="${v}"`);
 const heatNum=(id,label,ph)=>field(id,label,`type="text" inputmode="decimal" autocomplete="off" ${ph?`placeholder="${ph}"`:''}`);
 const heatDelCol='<span class="sr">Удалить</span>';
@@ -699,14 +775,14 @@ function heatMeterView(D){
   }
   const rrows=c.r.map((x,i)=>{const rate=i?(x[1]-c.r[i-1][1])/((pd(x[0])-pd(c.r[i-1][0]))/DAY):null;
     return `<tr><td>${fd(x[0])}</td><td>${fmt(x[1],dec)}</td><td>${rate==null?'—':fmt(rate,dec?2:1)}</td><td>${delBtn(x[0],'показание от '+fd(x[0]))}</td></tr>`;}).reverse();
-  return `<header class="hero">${heatTop(t,D.price?`${fmt(D.price,3)} € за ${u}`:'тариф пока не задан',visual)}
+  return `<header class="hero">${heatTop(t,c.price?`${fmt(c.price,3)} € за ${u}`:'тариф пока не задан',visual)}
     <section class="plate" aria-label="Новое показание"><form class="entry entry-reading" id="f_read">
       ${field('v',`Показание, ${u}`,`type="text" inputmode="decimal" autocomplete="off" required ${last?`placeholder="${fmt(last[1],dec).replace(/\s/g,'')}"`:''}`,'full')}
       ${field('d','Дата',`type="date" value="${today()}" required`)}<button class="btn">${icon('plus')}Добавить</button></form></section></header>
   <div class="wrap">${tp?`<section class="tp" aria-label="Итоги">${tp}</section>`:`<p class="empty-hint">Ещё одно показание — и здесь появятся расход, прогноз и стоимость.</p>`}</div>
   ${c.months.length?chartBlock(`По месяцам, ${u}`,'Расход по месяцам'):''}
   <div class="wrap"><section class="plate"><h2>Показания</h2>${table(['Дата','Показание',`${u} в день`,heatDelCol],rrows,'Пока пусто.')}</section>
-  ${heatSet(num('h_price',`Цена за ${u}, €`,D.price)+num('h_base','Grundpreis, € в год',D.base)+(t==='gas'||t==='other'?num('h_kwh',`кВт·ч в 1 ${u}`,D.kwhPerUnit):''),t,D)}</div>`;
+  ${heatSet(num('h_price',`Цена за ${u}, €`,c.price)+num('h_base','Grundpreis, € в год',c.base)+(t==='gas'||t==='other'?num('h_kwh',`кВт·ч в 1 ${u}`,D.kwhPerUnit):'')+sinceFields('h'),t,D,tariffHistory(D,'€'))}</div>`;
 }
 function heatMeterBind(D){
   const t=D.id,dec=t==='gas'?1:0,c=meterCalc(D);
@@ -718,7 +794,7 @@ function heatMeterBind(D){
     if(after&&v>after[1]){fieldError('v',`Больше показания от ${fd(after[0])} (${fmt(after[1],dec)}). Проверьте дату или число.`);return;}
     commit('Показание добавлено.',heatMut(t,s=>{s.readings=s.readings.filter(x=>x[0]!==d);s.readings.push([d,v]);}),'v');};
   delBind(d=>heatMut(t,s=>{s.readings=s.readings.filter(x=>x[0]!==d);}),'Показание удалено.');
-  $('h_save').onclick=()=>{const p={price:numOr('h_price',D.price),base:numOr('h_base',D.base),nk:$('h_nk').checked};if($('h_kwh'))p.kwhPerUnit=numOr('h_kwh',D.kwhPerUnit);commit('Сохранено.',heatMut(t,s=>Object.assign(s,p)));};
+  heatTariffBind(D,c);
   if(c.months.length){const full=c.months.filter(o=>!o.partial||o.fc);barChart(shortLabels(full.map(o=>o.key)).map((l,i)=>l+(full[i].fc?'*':'')),[{label:'Расход',data:full.map(o=>+(o.fc?o.fcQty:o.qty).toFixed(1)),color:css('--c'),fc:full.map(o=>o.fc)}],null,false);}
 }
 
@@ -737,7 +813,7 @@ function heatPumpView(D){
       <p class="note mute">Для JAZ нужны оба показания в одну дату. Можно вносить по одному.</p></section></header>
   <div class="wrap">${tp?`<section class="tp" aria-label="Итоги">${tp}</section>`:''}
   <section class="plate"><h2>Записи</h2>${table(['Дата','Эл.','Тепло',heatDelCol],rows,'Пока пусто.')}</section>
-  ${heatSet(num('h_price','Цена за кВт·ч, €',D.price)+num('h_base','Grundpreis, € в год',D.base),t,D)}</div>`;
+  ${heatSet(num('h_price','Цена за кВт·ч, €',c.price)+num('h_base','Grundpreis, € в год',c.base)+sinceFields('h'),t,D,tariffHistory(D,'€'))}</div>`;
 }
 function heatPumpBind(D){
   const t='heatpump';
@@ -745,7 +821,15 @@ function heatPumpBind(D){
     if(!d||(el==null&&h==null)){fieldError('hp_e','Введите хотя бы одно показание.');return;}
     commit('Записано.',heatMut(t,s=>{if(el!=null){s.readings=s.readings.filter(x=>x[0]!==d);s.readings.push([d,el]);}if(h!=null){s.heat=s.heat.filter(x=>x[0]!==d);s.heat.push([d,h]);}}),'hp_e');};
   delBind(d=>heatMut(t,s=>{s.readings=s.readings.filter(x=>x[0]!==d);s.heat=s.heat.filter(x=>x[0]!==d);}),'Записи удалены.');
-  $('h_save').onclick=()=>{const p={price:numOr('h_price',D.price),base:numOr('h_base',D.base),nk:$('h_nk').checked};commit('Сохранено.',heatMut(t,s=>Object.assign(s,p)));};
+  heatTariffBind(D,meterCalc(D));
+}
+// Settings of a meter-type heating source: the tariff is dated, the rest is a plain value.
+function heatTariffBind(D,c){
+  const t=D.id;
+  $('h_save').onclick=()=>{const v={price:numOr('h_price',c.price),base:numOr('h_base',c.base)},p={nk:$('h_nk').checked},since=$('h_since').value,fix=$('h_fix').checked;
+    if($('h_kwh'))p.kwhPerUnit=numOr('h_kwh',D.kwhPerUnit);
+    commit('Сохранено.',heatMut(t,s=>{Object.assign(s,p);applyTariff(s,v,since,fix);}));};
+  histBind((key,d)=>heatMut(t,s=>removeDated(s,key,d)));
 }
 
 function heatPelletsView(D){
@@ -918,7 +1002,9 @@ function meterBind(id){
       if(rate>c.daily*5){$('f_read').dataset.confirm=1;fieldError('v',`Это ${fmt(rate,dp?3:1)} ${M.unit} в день — в ${fmt(rate/c.daily)} раз больше обычного. Если всё верно, нажмите «Добавить показание» ещё раз.`,'warn');return;}}
     commit('Показание добавлено.',()=>{const m=S.meters[id];m.readings=m.readings.filter(x=>x[0]!==d);m.readings.push([d,v]);},'v');};
   delBind(d=>()=>{const m=S.meters[id];m.readings=m.readings.filter(x=>x[0]!==d);},'Показание удалено.');
-  $('s_save').onclick=()=>{const t={price:numOr('s_price',M.price),base:numOr('s_base',M.base),norm:numOr('s_norm',M.norm),abs:numOr('s_abs',M.abs),nk:$('s_nk').checked};commit('Тариф сохранён.',()=>Object.assign(S.meters[id],t));};
+  $('s_save').onclick=()=>{const v={price:numOr('s_price',c.price),base:numOr('s_base',c.base),abs:numOr('s_abs',c.abs)},t={norm:numOr('s_norm',M.norm),nk:$('s_nk').checked},since=$('s_since').value,fix=$('s_fix').checked;
+    commit('Тариф сохранён.',()=>{const m=S.meters[id];Object.assign(m,t);applyTariff(m,v,since,fix);});};
+  histBind((key,d)=>()=>removeDated(S.meters[id],key,d));
   if(c.months.length){
     const full=c.months.filter(o=>!o.partial||o.fc);
     barChart(shortLabels(full.map(o=>o.key)).map((l,i)=>l+(full[i].fc?'*':'')),[{label:'Расход',data:full.map(o=>+(o.fc?o.fcQty:o.qty).toFixed(2)),color:css(id==='water'?'--s-water':'--s-power'),fc:full.map(o=>o.fc)}],
@@ -1051,9 +1137,10 @@ function fieldError(id,msg,kind){
 }
 function parseNum(v){ v=String(v||'').trim().replace(/\s/g,'').replace(',','.'); if(v==='') return null; const n=Number(v); return isFinite(n)?n:null; }
 function numOr(id,fallback){ const n=parseNum($(id).value); return n==null?fallback:n; }
-function delBind(fn,msg){
-  $('view').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
-    if(b.dataset.sure){const snap=JSON.stringify(S);commit(msg,fn(b.dataset.del),null,{label:'Отменить',fn:()=>commit('Удаление отменено.',()=>{S=JSON.parse(snap);norm();})});}
+function histBind(fn){delBind(v=>{const [key,d]=v.split(':');return fn(key,d);},'Запись истории удалена.','hist');}
+function delBind(fn,msg,attr='del'){
+  $('view').querySelectorAll(`[data-${attr}]`).forEach(b=>b.onclick=()=>{
+    if(b.dataset.sure){const snap=JSON.stringify(S);commit(msg,fn(b.dataset[attr]),null,{label:'Отменить',fn:()=>commit('Удаление отменено.',()=>{S=JSON.parse(snap);norm();})});}
     else {b.dataset.sure=1;b.classList.add('confirm');b.textContent='Удалить?';setTimeout(()=>{if(b.isConnected&&b.dataset.sure){delete b.dataset.sure;b.classList.remove('confirm');b.innerHTML=icon('x');}},4000);}
   });
 }

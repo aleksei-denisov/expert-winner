@@ -35,7 +35,7 @@ test('v2 with oil entries -> one oil source with the same entries (Android vecto
   const entries = [{ d: '2026-01-10', cm: 95 }, { d: '2026-01-15', l: 800, eur: 640 }];
   const S = v2({ entries, tankL: 2500, heightCm: 140 });
   migrateHeating(S, true);
-  assert.equal(S.v, 3);
+  assert.equal(S.v, 4);
   assert.equal(S.heating.sources.length, 1);
   const src = S.heating.sources[0];
   assert.deepEqual([src.id, src.type, src.engine, src.name], ['oil', 'oil', 'tank', 'Масло']);
@@ -48,7 +48,7 @@ test('v2 with oil entries -> one oil source with the same entries (Android vecto
 test('v2 with default empty oil -> sources stay empty (onboarding)', () => {
   const S = v2({});
   migrateHeating(S, true);
-  assert.equal(S.v, 3);
+  assert.equal(S.v, 4);
   assert.deepEqual(S.heating.sources, []);
 });
 
